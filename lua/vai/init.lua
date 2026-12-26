@@ -124,6 +124,9 @@ function M.replace(first, last, task)
       buf = target
       if not (buf and a and b) or not vim.deep_equal(get(a, b + 1), original) then
         vim.fn.setreg('"', lines, "l")
+        -- with 'clipboard' set, p reads the system clipboard instead
+        local cb = vim.o.clipboard
+        if cb:find("unnamedplus") then vim.fn.setreg("+", lines, "l") elseif cb:find("unnamed") then vim.fn.setreg("*", lines, "l") end
         return notify(ctx.path .. " changed meanwhile, answer yanked instead (press p)", vim.log.levels.WARN)
       end
       vim.api.nvim_buf_set_lines(buf, a, b + 1, false, lines)
