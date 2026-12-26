@@ -1,0 +1,193 @@
+-- Prompt text and answer parsing. No editor state, so it is easy to test or port.
+local M = {}
+
+function M.replace(ctx)
+  return table.concat({
+    "You are editing one selection of a file inside a text editor.",
+    "You may read other project files for context. Do not try to edit any file.",
+    "",
+    "Task: " .. ctx.task,
+    "",
+    ("File: %s (filetype: %s), selected lines %d-%d"):format(ctx.path, ctx.filetype, ctx.first, ctx.last),
+    "The text below is the live buffer and may be newer than the file on disk.",
+    "",
+    "<before>", ctx.before, "</before>",
+    "<selection>", ctx.selection, "</selection>",
+    "<after>", ctx.after, "</after>",
+    "",
+    "Answer with the full new text for the selection only, between <replacement> and </replacement>,",
+    "each tag on its own line. Keep the original indentation. No markdown fences inside the tags.",
+  }, "\n")
+end
+
+function M.search(task)
+  return table.concat({
+    "Search the project in the current directory. Do not edit any file.",
+    "",
+    "Find: " .. task,
+    "",
+    "Answer with one location per line, most relevant first, between <results> and </results>.",
+    "Line format: relative/path:line:short note",
+    "If nothing matches, leave the block empty.",
+  }, "\n")
+end
+
+local function block(out, tag)
+  out = out:gsub("\r\n", "\n")
+  local _, s = out:find("<" .. tag .. ">", 1, true)
+  if not s then return end
+  -- last closing tag, so the code itself may mention the tag
+  local e, from = nil, s + 1
+  while true do
+    local i = out:find("</" .. tag .. ">", from, true)
+    if not i then break end
+    e, from = i, i + 1
+  end
+  if not e then return end
+  return (out:sub(s + 1, e - 1):gsub("^[ \t]*\n", "", 1))
+end
+
+---@return string[]|nil lines nil when the answer has no replacement block
+function M.parse_replacement(out)
+  local body = block(out, "replacement")
+  if not body then return end
+  if body == "" then return {} end
+  body = body:gsub("\n[ \t]*$", "", 1)
+  return vim.split(body, "\n", { plain = true })
+end
+
+---@return { path: string, lnum: integer, note: string }[]|nil
+function M.parse_results(out)
+  local body = block(out, "results")
+  if not body then return end
+  local items = {}
+  for line in vim.gsplit(body, "\n", { plain = true }) do
+    -- the first ":<digits>:" ends the path, so C:\x.lua:3:note works too
+    local path, lnum, note = line:match("^%s*[-*]?%s*(.-):(%d+):%s*(.*)$")
+    if path and path ~= "" then
+      items[#items + 1] = { path = path, lnum = tonumber(lnum), note = note }
+    end
+  end
+  return items
+end
+
+---------------------------------------------------------------- plans
+
+function M.plan(goal)
+  return table.concat({
+    "Plan a code change in the project in the current directory. Read what you need. Do not edit any file.",
+    "",
+    "Goal: " .. goal,
+    "",
+    "Answer with one line per file to create or change, between <plan> and </plan>, each tag on its own line.",
+    "Line format:",
+    "1. relative/path: what to change in this file",
+    "2. other/path (after 1): what to change in this file",
+    "Rules:",
+    "- One line per file, never the same file twice. As few files as the goal needs, tests included if the project has tests.",
+    "- Use (after N) only when the step needs new code from step N. Other steps run at the same time.",
+    "- Each line must be clear on its own: name the functions, types and signatures that other files rely on.",
+    "- Files can only be created or changed, not deleted or renamed.",
+    "- If nothing needs to change, leave the block empty.",
+  }, "\n")
+end
+
+---@param ctx { goal: string, plan: string[], step: string, path: string, base?: string[], needs: { path: string, lines: string[] }[] }
+function M.step(ctx)
+  local t = {
+    "You are doing one step of a planned change. Other steps are done separately, some at the same time.",
+    "You may read other project files for context. Do not try to edit any file.",
+    "",
+    "Goal: " .. ctx.goal,
+    "",
+    "Full plan:",
+    table.concat(ctx.plan, "\n"),
+    "",
+    "Your step: " .. ctx.step,
+    "Change only this file: " .. ctx.path,
+  }
+  local function add(...) vim.list_extend(t, { ... }) end
+  for _, n in ipairs(ctx.needs) do
+    add("", "New version of " .. n.path .. " (not on disk yet, trust this one):", "<needed>", table.concat(n.lines, "\n"), "</needed>")
+  end
+  if ctx.base then
+    add("", "Current text of " .. ctx.path .. " (may be newer than the file on disk):",
+      "<current>", table.concat(ctx.base, "\n"), "</current>", "",
+      "Answer with one or more edits, each tag on its own line:",
+      "<edit>", "<old>", "whole lines copied exactly from the current text", "</old>",
+      "<new>", "the lines that replace them", "</new>", "</edit>",
+      "Rules: each <old> must appear exactly once in the file, so include enough lines around the change.",
+      "Edits must not overlap. Keep the indentation. No markdown fences.",
+      "If this file needs no change, answer only <nochange>.")
+  else
+    add("", "This file does not exist yet. Answer with its full text between <file> and </file>,",
+      "each tag on its own line. No markdown fences.")
+  end
+  return table.concat(t, "\n")
+end
+
+---@return string[]|nil
+function M.parse_plan(out)
+  local body = block(out, "plan")
+  if not body then return end
+  return vim.tbl_filter(function(l) return l:match("%S") ~= nil end, vim.split(body, "\n", { plain = true }))
+end
+
+--- Find needle in lines. Returns the first line number, or nil and how many matches there were.
+local function find(lines, needle)
+  for _, clean in ipairs({ function(l) return l end, function(l) return (l:gsub("%s+$", "")) end }) do
+    local hits, at = 0, nil
+    for i = 1, #lines - #needle + 1 do
+      local same = true
+      for j = 1, #needle do
+        if clean(lines[i + j - 1]) ~= clean(needle[j]) then same = false break end
+      end
+      if same then hits, at = hits + 1, at or i end
+    end
+    if hits == 1 then return at end
+    if hits > 1 then return nil, hits end
+  end
+  return nil, 0
+end
+
+--- New text of the file, or nil and the reason. All edits apply or none do.
+---@param base string[]|nil nil for a new file
+function M.parse_step(out, base)
+  if not base then
+    local body = block(out, "file")
+    if not body then return nil, "no <file> in the answer" end
+    return vim.split((body:gsub("\n[ \t]*$", "", 1)), "\n", { plain = true })
+  end
+  local edits, part, cur = {}, nil, nil
+  for line in vim.gsplit((out:gsub("\r\n", "\n")), "\n", { plain = true }) do
+    local tag = vim.trim(line)
+    if not part and tag == "<edit>" then cur = {}
+    elseif cur and not part and (tag == "<old>" or tag == "<new>") then part = tag:sub(2, 4); cur[part] = {}
+    elseif part and tag == "</" .. part .. ">" then part = nil
+    elseif part then table.insert(cur[part], line)
+    elseif cur and tag == "</edit>" then edits[#edits + 1], cur = cur, nil end
+  end
+  if cur then return nil, "the answer was cut off" end
+  if #edits == 0 then
+    if out:find("<nochange>", 1, true) then return base end
+    return nil, "no edits in the answer"
+  end
+  for i, e in ipairs(edits) do
+    if not (e.old and e.new) or #e.old == 0 then return nil, ("edit %d is incomplete"):format(i) end
+    local at, hits = find(base, e.old)
+    if not at then return nil, ("edit %d matches %d places in the file"):format(i, hits) end
+    e.at = at
+  end
+  table.sort(edits, function(a, b) return a.at < b.at end)
+  local new, pos = {}, 1
+  for _, e in ipairs(edits) do
+    if e.at < pos then return nil, "edits overlap" end
+    vim.list_extend(new, base, pos, e.at - 1)
+    vim.list_extend(new, e.new)
+    pos = e.at + #e.old
+  end
+  vim.list_extend(new, base, pos)
+  return #new > 0 and new or { "" }
+end
+
+return M

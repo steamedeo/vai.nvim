@@ -1,0 +1,175 @@
+local prompt = require("vai.prompt")
+local runner = require("vai.runner")
+
+local M = {}
+local ns = vim.api.nvim_create_namespace("vai")
+
+M.config = {
+  provider = "claude",      -- "claude" or "copilot"
+  models = {},              -- e.g. { claude = "sonnet" }; empty means the CLI's own default
+  key = nil,                -- e.g. "<leader>v": replace in visual mode, search in normal mode
+  timeout = 180000,         -- ms
+  max_parallel = 4,         -- steps of a plan that run at the same time
+  context_lines = 100,      -- buffer lines sent above and below the selection
+  providers = require("vai.providers"),
+}
+
+local function notify(msg, level)
+  vim.notify("vai: " .. msg, level or vim.log.levels.INFO)
+end
+
+function M.setup(opts)
+  M.config = vim.tbl_deep_extend("force", M.config, opts or {})
+  if not M.config.providers[M.config.provider] then
+    error("vai: unknown provider " .. tostring(M.config.provider))
+  end
+  local key = M.config.key
+  if key then
+    vim.keymap.set("x", key, ":Vai<CR>", { silent = true, desc = "AI replace" })
+    vim.keymap.set("n", key, "<cmd>Vai ?<CR>", { desc = "AI search" })
+  end
+end
+
+function M.set_provider(name)
+  if not M.config.providers[name] then
+    return notify("unknown provider " .. name, vim.log.levels.ERROR)
+  end
+  M.config.provider = name
+  notify("using " .. name)
+end
+
+local function ask(text, label, cb)
+  if text and text ~= "" then return cb(text) end
+  vim.ui.input({ prompt = label }, function(input)
+    vim.cmd("redraw") -- clear the typed prompt before showing messages
+    if input and vim.trim(input) ~= "" then cb(input) end
+  end)
+end
+
+function M._run(text, cb, cwd)
+  local c = M.config
+  return runner.run(c.providers[c.provider], text, { model = c.models[c.provider], timeout = c.timeout, cwd = cwd }, cb)
+end
+
+--- Row (0-based) where `lines` sits in buf: at `hint`, or anywhere if there is exactly one match.
+local function locate(buf, lines, hint)
+  local all, found = vim.api.nvim_buf_get_lines(buf, 0, -1, false), nil
+  local function at(row) return vim.deep_equal(vim.list_slice(all, row + 1, row + #lines), lines) end
+  if at(hint) then return hint end
+  for row = 0, #all - #lines do
+    if at(row) then
+      if found then return end
+      found = row
+    end
+  end
+  return found
+end
+
+--- The buffer to write to. Loads the file again in the background if it was closed.
+local function reopen(buf, file)
+  if vim.api.nvim_buf_is_valid(buf) and vim.api.nvim_buf_is_loaded(buf) then return buf end
+  if file == "" or not vim.uv.fs_stat(file) then return end
+  buf = vim.fn.bufadd(file)
+  if not pcall(vim.fn.bufload, buf) then return end
+  vim.bo[buf].buflisted = true
+  return buf
+end
+
+--- Replace whole lines first..last (1-based, inclusive) with the AI's answer.
+function M.replace(first, last, task)
+  local buf = vim.api.nvim_get_current_buf()
+  if not vim.bo[buf].modifiable then return notify("buffer is not modifiable", vim.log.levels.ERROR) end
+  local n = last - first + 1
+  local label = ("What should vai do with %s? "):format(n == 1 and "this line" or ("these %d lines"):format(n))
+  ask(task, label, function(t)
+    local function get(a, b) return vim.api.nvim_buf_get_lines(buf, a, b, false) end
+    local n = M.config.context_lines
+    local original = get(first - 1, last)
+    local file = vim.api.nvim_buf_get_name(buf)
+    local ctx = {
+      task = t,
+      path = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(buf), ":."),
+      filetype = vim.bo[buf].filetype,
+      first = first,
+      last = last,
+      before = table.concat(get(math.max(0, first - 1 - n), first - 1), "\n"),
+      selection = table.concat(original, "\n"),
+      after = table.concat(get(last, last + n), "\n"),
+    }
+    -- The marks follow the selection if you keep editing above or below it.
+    local top = vim.api.nvim_buf_set_extmark(buf, ns, first - 1, 0, {
+      virt_text = { { " vai is working...", "Comment" } },
+    })
+    local bottom = vim.api.nvim_buf_set_extmark(buf, ns, last - 1, 0, {})
+
+    M._run(prompt.replace(ctx), function(err, out)
+      local a, b
+      if vim.api.nvim_buf_is_valid(buf) then
+        a = vim.api.nvim_buf_get_extmark_by_id(buf, ns, top, {})[1]
+        b = vim.api.nvim_buf_get_extmark_by_id(buf, ns, bottom, {})[1]
+        vim.api.nvim_buf_del_extmark(buf, ns, top)
+        vim.api.nvim_buf_del_extmark(buf, ns, bottom)
+      end
+      if err == "stopped" then return end -- :Vai! already said so
+      if err then return notify(err, vim.log.levels.ERROR) end
+      local lines = prompt.parse_replacement(out)
+      if not lines then
+        return notify("no replacement in the answer:\n" .. vim.trim(out), vim.log.levels.WARN)
+      end
+      local target = reopen(buf, file)
+      if target and not (a and b) then -- the file was closed, so the marks are gone
+        a = locate(target, original, first - 1)
+        b = a and a + #original - 1
+      end
+      buf = target
+      if not (buf and a and b) or not vim.deep_equal(get(a, b + 1), original) then
+        vim.fn.setreg('"', lines, "l")
+        return notify(ctx.path .. " changed meanwhile, answer yanked instead (press p)", vim.log.levels.WARN)
+      end
+      vim.api.nvim_buf_set_lines(buf, a, b + 1, false, lines)
+      if buf == vim.api.nvim_get_current_buf() then
+        notify("done, press u to undo")
+      else
+        notify(("done in %s, not saved yet"):format(ctx.path))
+      end
+    end)
+  end)
+end
+
+--- Ask a question about the project and put the locations in the quickfix list.
+function M.search(task)
+  ask(task, "What do you want to find? ", function(t)
+    local cwd = vim.fn.getcwd()
+    notify("searching...")
+    M._run(prompt.search(t), function(err, out)
+      if err == "stopped" then return end -- :Vai! already said so
+      if err then return notify(err, vim.log.levels.ERROR) end
+      local results = prompt.parse_results(out)
+      if not results then
+        return notify("no results block in the answer:\n" .. vim.trim(out), vim.log.levels.WARN)
+      end
+      local items = {}
+      for _, r in ipairs(results) do
+        local abs = (r.path:match("^/") or r.path:match("^%a:[/\\]")) and r.path or (cwd .. "/" .. r.path)
+        if vim.uv.fs_stat(abs) then -- drop invented paths
+          items[#items + 1] = { filename = abs, lnum = r.lnum, text = r.note }
+        end
+      end
+      if #items == 0 then return notify("nothing found") end
+      vim.fn.setqflist({}, " ", { title = "vai: " .. t, items = items })
+      vim.cmd("botright copen " .. math.min(10, math.max(3, #items)))
+    end)
+  end)
+end
+
+--- Plan a change across several files, see plan.lua.
+function M.plan(goal)
+  require("vai.plan").start(goal)
+end
+
+function M.stop()
+  require("vai.plan").stop()
+  notify(("stopped %d request(s)"):format(runner.stop_all()))
+end
+
+return M

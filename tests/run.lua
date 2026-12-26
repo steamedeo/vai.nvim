@@ -1,0 +1,102 @@
+-- nvim --headless -u NONE -l tests/run.lua
+-- Uses `nvim` itself as a fake CLI, so no login or tokens are needed.
+local root = vim.fs.dirname(vim.fs.dirname(vim.fs.abspath(debug.getinfo(1, "S").source:sub(2))))
+vim.opt.rtp:prepend(root)
+vim.cmd.source(root .. "/plugin/vai.lua")
+local t, p, runner = require("vai"), require("vai.prompt"), require("vai.runner")
+local dir = vim.fn.tempname()
+vim.fn.mkdir(dir, "p")
+vim.cmd.cd(dir)
+local msgs = {}
+vim.notify = function(m) msgs[#msgs + 1] = m end
+
+local function fake(name, body)
+  local f = dir .. "/" .. name .. ".lua"
+  vim.fn.writefile(vim.split(body, "\n"), f)
+  return { bin = vim.v.progpath, args = function() return { "-u", "NONE", "-l", f } end }
+end
+t.setup({ providers = {
+  good = fake("good", [[
+local i = io.read("*a"); assert(i:find("Task: double it", 1, true) and i:find("  return 1", 1, true))
+io.write("Sure!\n<replacement>\n  return 2\n\n  -- è\n</replacement>\n")]]),
+  slow = fake("slow", [[vim.uv.sleep(600); io.write("<replacement>\nNEW\n</replacement>")]]),
+  bad = fake("bad", [[io.write("I refuse")]]),
+  fail = fake("fail", [[io.stderr:write("not logged in"); os.exit(3)]]),
+  find = fake("find", [[io.write("<results>\na.txt:2:here: it is\n- ghost.txt:1:no\n</results>")]]),
+} })
+
+local n = 0
+local function eq(got, want, what)
+  assert(vim.deep_equal(got, want), what .. "\ngot  " .. vim.inspect(got) .. "\nwant " .. vim.inspect(want))
+  n = n + 1
+  print("ok " .. what)
+end
+local function wait() assert(vim.wait(5000, function() return next(runner.jobs) == nil end), "timeout"); vim.wait(30) end
+local function buf(lines) vim.cmd("enew!"); vim.api.nvim_buf_set_lines(0, 0, -1, false, lines)
+  vim.bo.undolevels = vim.bo.undolevels -- close the undo step, as a keypress would
+end
+local function all() return vim.api.nvim_buf_get_lines(0, 0, -1, false) end
+
+eq(p.parse_results("<results>\nC:\\a b\\x.lua:3:n\n</results>")[1], { path = "C:\\a b\\x.lua", lnum = 3, note = "n" }, "windows path")
+eq(p.parse_replacement("<replacement>\r\na\r\nb\r\n</replacement>"), { "a", "b" }, "CRLF answer")
+eq(p.parse_replacement("<replacement>\n</replacement>"), {}, "empty answer deletes")
+
+t.set_provider("good"); buf({ "f()", "  return 1", "end" })
+vim.cmd("2Vai double it"); wait()
+eq(all(), { "f()", "  return 2", "", "  -- è", "end" }, "replace keeps indentation and blank lines")
+vim.cmd("silent undo"); eq(all(), { "f()", "  return 1", "end" }, "single undo")
+
+t.set_provider("slow"); buf({ "a", "b", "c" })
+vim.cmd("2Vai x"); vim.api.nvim_buf_set_lines(0, 0, 0, false, { "top" }); wait()
+eq(all(), { "top", "a", "NEW", "c" }, "follows edits above")
+buf({ "a", "b", "c" }); vim.cmd("2Vai x"); vim.api.nvim_buf_set_lines(0, 1, 2, false, { "mine" }); wait()
+eq(all(), { "a", "mine", "c" }, "never overwrites a changed selection")
+eq(vim.fn.getreg('"'), "NEW\n", "answer yanked instead")
+buf({ "a" }); vim.cmd("1Vai x"); vim.cmd("Vai!"); wait()
+eq({ all(), msgs[#msgs] }, { { "a" }, "vai: stopped 1 request(s)" }, "stop")
+
+vim.o.hidden = true; buf({ "a", "b" }); local first = vim.api.nvim_get_current_buf()
+vim.cmd("1Vai x"); vim.cmd("enew"); wait()
+eq({ all(), vim.api.nvim_buf_get_lines(first, 0, -1, false) }, { { "" }, { "NEW", "b" } }, "lands in the original file after switching")
+buf({ "" }); vim.cmd("Vai write it"); wait()
+eq(all(), { "NEW" }, "fills a new empty file")
+
+for name, want in pairs({ bad = "refuse", fail = "not logged in" }) do
+  t.set_provider(name); buf({ "a" }); vim.cmd("1Vai x"); wait()
+  eq({ all(), msgs[#msgs]:find(want, 1, true) ~= nil }, { { "a" }, true }, name .. " answer leaves buffer alone")
+end
+
+vim.fn.writefile({ "1", "2" }, dir .. "/a.txt")
+t.set_provider("find"); vim.cmd("Vai ?where"); wait()
+local q = vim.fn.getqflist()
+eq({ #q, q[1].lnum, q[1].text }, { 1, 2, "here: it is" }, "search fills quickfix, drops missing files")
+local function read(f) vim.cmd("silent buffer " .. vim.fn.bufadd(f)); return all() end
+vim.o.hidden = true
+for _, how in ipairs({ "edit b.txt", "bdelete", "bwipeout" }) do
+  vim.cmd("silent! %bwipeout!")
+  vim.fn.writefile({ "a1", "a2", "a3" }, "a.txt"); vim.fn.writefile({ "b1", "b2" }, "b.txt")
+  t.set_provider("slow")
+  vim.cmd("edit a.txt | 2Vai x"); vim.cmd("3Vai x"); vim.cmd(how); vim.cmd("edit b.txt | 1Vai x")
+  eq(vim.tbl_count(runner.jobs), 3, "three at once"); wait()
+  eq({ read("b.txt"), read("a.txt"), vim.bo.modified, vim.fn.readfile("a.txt") },
+    { { "NEW", "b2" }, { "a1", "NEW", "NEW" }, true, { "a1", "a2", "a3" } }, "all land after :" .. how .. ", unsaved")
+end
+vim.cmd("silent! %bwipeout!"); vim.cmd("edit b.txt | 1Vai x"); vim.cmd("bwipeout")
+vim.fn.writefile({ "other" }, "b.txt"); vim.fn.setreg('"', ""); wait()
+eq({ read("b.txt"), vim.fn.getreg('"') }, { { "other" }, "NEW\n" }, "closed file changed on disk: yanked")
+
+vim.cmd("Vai @good"); eq(t.config.provider, "good", "@ switches provider")
+
+local function press(keys) vim.api.nvim_feedkeys(vim.keycode(keys), "tx", false) end
+t.setup({ key = "<F2>" })
+local real, calls = { t.replace, t.search, t.stop }, {}
+t.replace = function(a, b, x) calls[#calls + 1] = { a, b, x } end
+t.search = function(x) calls[#calls + 1] = x end
+t.stop = function() calls[#calls + 1] = "stop" end
+buf({ "a", "b", "c" })
+press("gg:vai fix it<CR>"); press("ggVj:vai both<CR>"); press(":vai ?where<CR>"); press(":vai?here<CR>"); press(":vai!<CR>")
+press("ggVj<F2>"); press("<F2>")
+eq(calls, { { 1, 1, "fix it" }, { 1, 2, "both" }, "where", "here", "stop", { 1, 2, "" }, "" }, "lowercase command and shortcut key")
+t.replace, t.search, t.stop = unpack(real)
+dofile(root .. "/tests/plan.lua")({ t = t, p = p, runner = runner, eq = eq, wait = wait, all = all, fake = fake, press = press, msgs = msgs })
+print(n .. " checks passed")

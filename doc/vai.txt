@@ -1,0 +1,45 @@
+*vai.txt*  Small AI edits inside Neovim, using Claude Code or Copilot CLI
+
+COMMANDS                                                *vai* *:Vai* *:vai*
+
+Lowercase `:vai` is expanded to `:Vai`.
+
+:[range]Vai {task}      Rewrite the current line or [range]. Without {task},
+                        asks for it. In an empty new file, writes its content.
+:Vai ?{question}        Search the project. Results go to the |quickfix| list.
+:Vai +{goal}            Plan a change across several files, see |vai-plan|.
+:Vai +                  Reopen the current plan.
+:Vai!                   Stop all running requests.
+:Vai @{provider}        Switch CLI: claude or copilot.
+
+PLAN WINDOW                                                      *vai-plan*
+
+Before running, the plan is plain text. One line per file: >
+    1. path/file: what to change
+    2. path/other (after 1): what to change
+<
+<CR>    Run the plan. After that: show the diff of the step.
+a       Accept the step. The file changes in Neovim but is not saved.
+A       Accept all ready steps.
+S       Accept all ready steps and save the files of the plan.
+x       Reject the step, or cancel it while it runs.
+r       Run the step again.
+q       Close the window.
+
+In the diff: a accepts, x rejects, q goes back.
+
+SETUP                                                           *vai-setup*
+
+Defaults: >lua
+    require("vai").setup({
+      provider = "claude",   -- or "copilot"
+      models = {},           -- { claude = "sonnet" }, empty: the CLI decides
+      key = nil,             -- "<leader>v": change in visual, search in normal
+      max_parallel = 4,      -- plan steps that run at the same time
+      timeout = 180000,      -- milliseconds
+      context_lines = 100,   -- lines sent above and below the selection
+    })
+<
+Check your setup with `:checkhealth vai`.
+
+vim:tw=78:ts=8:ft=help:norl:
