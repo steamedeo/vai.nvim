@@ -19,6 +19,14 @@ function M.check()
       end
     end
   end
+  local cmd, why = require("vai.clip").command("x.png")
+  if not cmd then
+    h.info(why .. ". Everything else works without it.")
+  elseif vim.fn.executable(cmd[1]) == 1 then
+    h.ok("#clip (attach the clipboard image): " .. cmd[1])
+  else
+    h.info(("#clip needs %s. Everything else works without it."):format(cmd[1]))
+  end
   h.info("Login is not checked. Test it in a terminal: \"say hi\" | claude --print   or   \"say hi\" | copilot --silent")
 end
 

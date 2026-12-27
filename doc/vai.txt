@@ -14,6 +14,14 @@ Lowercase `:vai` is expanded to `:Vai`.
 :Vai!                   Stop all running requests.
 :Vai @{provider}        Switch CLI: claude or copilot.
 
+#clip anywhere in a request attaches the image on the clipboard, such as a
+screenshot: >
+    :Vai ?why does checkout crash #clip
+<
+If the clipboard holds no image, nothing is sent. Uses PowerShell on Windows,
+pngpaste or osascript on macOS, wl-paste or xclip on Linux. The image is
+saved in Neovim's temp folder, which Neovim deletes when it quits.
+
 PLAN WINDOW                                                      *vai-plan*
 
 Before running, the plan is plain text. One line per file: >

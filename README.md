@@ -61,10 +61,13 @@ nvim --clean -u tests/try.lua
 | `:vai ?how does auth work` | Explains it in a window. `q` closes it, `:copen` lists the places in the code |
 | `:vai +move auth to JWT` | Plans and runs a change across several files |
 | `:vai +` | Reopens the current plan |
+| `... #clip` | Attaches the image on the clipboard, such as a screenshot. Works with all of the above |
 | `:vai!` | Stops all running requests |
 | `:vai @copilot` | Switches CLI (`@claude` to go back) |
 
 With `key` set, select lines and press it to change them, or press it in normal mode to ask a question.
+
+To show the AI a screenshot, copy it (Win+Shift+S on Windows) and add `#clip` anywhere in the request: `:vai ?why does checkout crash #clip`. If the clipboard holds no image, nothing is sent. On macOS it uses `pngpaste` if installed, otherwise `osascript`; on Linux it needs `wl-paste` or `xclip`.
 
 To create a file, open it with `:e path/new_file.py` and run `:vai <what it should contain>`.
 
@@ -109,7 +112,7 @@ To create a file, open it with `:e path/new_file.py` and run `:vai <what it shou
 - **Whole lines only.** Selecting part of a line changes the whole line.
 - **Unsaved files:** the CLI reads other files from disk, so save them first if they matter for the task.
 - **Quitting Neovim** stops all running requests.
-- **Privacy and cost.** Your code and prompts go to the provider of the CLI you use, and count towards your plan there.
+- **Privacy and cost.** Your code and prompts go to the provider of the CLI you use, and count towards your plan there. So do screenshots attached with `#clip`.
 
 ## Options
 

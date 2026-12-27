@@ -1,5 +1,6 @@
 local prompt = require("vai.prompt")
 local runner = require("vai.runner")
+local clip = require("vai.clip")
 
 local M = {}
 local ns = vim.api.nvim_create_namespace("vai")
@@ -133,7 +134,10 @@ function M.replace(first, last, task)
     })
     local bottom = vim.api.nvim_buf_set_extmark(buf, ns, last - 1, 0, {})
 
-    M._run(prompt.replace(ctx), function(err, out)
+    clip.attach(t, function(task, clip_err)
+    if task then ctx.task = task end
+    t = (clip.strip(t)) -- for titles
+    local function done(err, out)
       local a, b
       if vim.api.nvim_buf_is_valid(buf) then
         a = vim.api.nvim_buf_get_extmark_by_id(buf, ns, top, {})[1]
@@ -167,6 +171,9 @@ function M.replace(first, last, task)
       vim.api.nvim_buf_set_lines(buf, a, b + 1, false, lines)
       local here = buf == vim.api.nvim_get_current_buf()
       M.tell(here and "done, press u to undo" or ("done in %s, not saved yet"):format(ctx.path), note, t)
+    end
+    if clip_err then return done(clip_err) end
+    M._run(prompt.replace(ctx), done)
     end)
   end)
 end
@@ -176,7 +183,10 @@ function M.search(task)
   ask(task, "Ask about the project: ", function(t)
     local cwd = vim.fn.getcwd()
     notify("searching...")
-    M._run(prompt.search(t), function(err, out)
+    clip.attach(t, function(question, clip_err)
+    if clip_err then return notify(clip_err, vim.log.levels.ERROR) end
+    t = (clip.strip(t)) -- for titles
+    M._run(prompt.search(question), function(err, out)
       if err == "stopped" then return end -- :Vai! already said so
       if err then return notify(err, vim.log.levels.ERROR) end
       local results, answer = prompt.parse_results(out), prompt.parse_answer(out)
@@ -200,6 +210,7 @@ function M.search(task)
       if #items == 0 then return notify("nothing found") end
       leave_float()
       vim.cmd("botright copen " .. math.min(10, math.max(3, #items)))
+    end)
     end)
   end)
 end

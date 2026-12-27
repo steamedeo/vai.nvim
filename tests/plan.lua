@@ -138,6 +138,18 @@ else io.write("<edit>\n<old>\nhi\n</old>\n<new>\nhey\n</new>\n</edit>\nShort.") 
   vim.cmd("Vai +y"); settle()
   eq(h.msgs[#h.msgs], "vai: nothing to change for this goal: Against rule Y.", "empty plan says why")
 
+  local clip, real_save = require("vai.clip"), require("vai.clip").save
+  clip.save = function(path, cb) vim.fn.writefile({ "png" }, path); vim.schedule(function() cb() end) end
+  t.config.providers.plan = h.fake("clip", [[
+local q = io.read("*a"); local ok = q:find("Screenshot from the user", 1, true) ~= nil
+io.write(q:find("^Plan") and ("<plan>\n1. src/c.py: " .. (ok and "seen" or "missing") .. "\n</plan>")
+  or ("<file>\n" .. (ok and "seen" or "missing") .. "\n</file>"))]])
+  reset_files(); vim.cmd("Vai +fix it #clip"); settle()
+  eq(vim.list_slice(h.all(), 1, 4), { "# fix it (+ screenshot)", "# Edit or delete lines, then press Enter to run. Nothing has changed yet.", "", "1. src/c.py: seen" }, "#clip: plan gets the screenshot")
+  press("<CR>"); settle()
+  eq({ h.all()[1], plan.current.steps[1].proposed }, { "# fix it (+ screenshot)", { "seen" } }, "#clip: steps get it too")
+  clip.save = real_save
+
   t.config.providers.plan = h.fake("one", [[io.write(io.read("*a"):find("^Plan") and "<plan>\n1. new/dir/x.py: a\n</plan>" or "<file>\nhi\n</file>")]])
   vim.cmd("silent! tabonly | silent! only | silent! %bwipeout!"); vim.cmd("Vai! "); vim.cmd("Vai +x"); settle()
   press("<CR>"); settle(); press("A"); vim.cmd("silent wa")

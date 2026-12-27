@@ -15,6 +15,12 @@ local colors = {
   same = "DiagnosticOk", rejected = "Comment", failed = "DiagnosticError", stopped = "DiagnosticError",
 }
 
+--- The goal as one header line. With #clip it has more lines, about the screenshot.
+local function title(goal)
+  local first = goal:match("[^\n]*")
+  return "# " .. first .. (first ~= goal and " (+ screenshot)" or "")
+end
+
 local function notify(msg, level) vim.notify("vai: " .. msg, level or vim.log.levels.INFO) end
 local function warn(msg) notify(msg, vim.log.levels.WARN) end
 
@@ -123,7 +129,7 @@ end
 local function render(p)
   if p.phase ~= "review" or not (p.buf and vim.api.nvim_buf_is_valid(p.buf)) then return end
   local lines = {
-    "# " .. p.goal,
+    title(p.goal),
     "# Enter diff  a accept  A all  S accept all + save  x reject  r redo  q close",
     "",
   }
@@ -211,7 +217,7 @@ end
 local function open_draft(goal, cwd, steps, note)
   M.current = { goal = goal, cwd = cwd, phase = "draft" }
   show()
-  local lines = { "# " .. goal, "# Edit or delete lines, then press Enter to run. Nothing has changed yet." }
+  local lines = { title(goal), "# Edit or delete lines, then press Enter to run. Nothing has changed yet." }
   for line in vim.gsplit(note or "", "\n", { plain = true }) do
     if note then lines[#lines + 1] = vim.trim("# " .. line) end
   end
@@ -245,6 +251,9 @@ function M.start(goal)
   end
   local vai, cwd = require("vai"), vim.fn.getcwd()
   notify("planning...")
+  require("vai.clip").attach(goal, function(full, clip_err)
+  if clip_err then return notify(clip_err, vim.log.levels.ERROR) end
+  goal = full -- the steps see the screenshot too
   vai._run(prompt.plan(goal), function(err, out)
     if err == "stopped" then return end
     if err then return notify(err, vim.log.levels.ERROR) end
@@ -255,6 +264,7 @@ function M.start(goal)
     open_draft(goal, cwd, steps, note)
     notify(("%d step(s) proposed"):format(#steps))
   end, cwd)
+  end)
 end
 
 ---------------------------------------------------------------- run

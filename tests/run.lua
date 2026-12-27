@@ -71,6 +71,30 @@ eq({ all(), vim.api.nvim_buf_get_lines(first, 0, -1, false) }, { { "" }, { "NEW"
 buf({ "" }); vim.cmd("Vai write it"); wait()
 eq(all(), { "NEW" }, "fills a new empty file")
 
+-- #clip: a fake clipboard, so no real image is needed
+local clip = require("vai.clip")
+eq({ { clip.strip("why #clip") }, { clip.strip("#clip, why") }, { clip.strip("x#clip #clipboard") } },
+  { { "why", true }, { ", why", true }, { "x#clip #clipboard", false } }, "#clip found only as a word")
+local real_save, saved = clip.save, nil
+clip.save = function(path, cb) saved = path; vim.fn.writefile({ "png" }, path); vim.schedule(function() cb() end) end
+t.config.providers.seen = fake("seen", [[
+local i = io.read("*a"); local p = i:match("Screenshot from the user, part of this request: ([^\n]+)")
+local f = p and io.open(p, "rb"); local ok = f and f:read("*a"):find("png") and not i:find("#clip", 1, true)
+local word = ok and "SEEN" or "MISSING"
+io.write(i:find("<selection>", 1, true) and ("<replacement>\n" .. word .. "\n</replacement>") or ("<results>\n</results>\n<answer>\n" .. word .. "\n</answer>"))]])
+t.set_provider("seen"); buf({ "a" }); vim.cmd("1Vai fix #clip"); vim.wait(50); wait()
+eq({ all(), saved:match("%.png$") ~= nil }, { { "SEEN" }, true }, "#clip: edit gets the screenshot")
+vim.cmd("Vai ?why #clip"); vim.wait(50); wait()
+eq({ all()[1], all()[3] }, { "# why", "SEEN" }, "#clip: question gets the screenshot"); vim.cmd("close")
+clip.save = function(_, cb) vim.schedule(function() cb("there is no image on the clipboard") end) end
+local runs = 0; local real_run = t._run; t._run = function(...) runs = runs + 1; return real_run(...) end
+buf({ "a" }); vim.cmd("1Vai fix #clip"); vim.wait(100)
+eq({ all(), runs, msgs[#msgs], vim.tbl_count(vim.api.nvim_buf_get_extmarks(0, -1, 0, -1, {})) },
+  { { "a" }, 0, "vai: there is no image on the clipboard", 0 }, "#clip with no image: nothing sent")
+vim.cmd("Vai ?why #clip"); vim.wait(100)
+eq({ runs, msgs[#msgs] }, { 0, "vai: there is no image on the clipboard" }, "#clip with no image: no question sent")
+t._run, clip.save = real_run, real_save
+
 t.set_provider("refuse"); buf({ "a", "b", "c" }); local tick = vim.b.changedtick
 local wins0 = #vim.api.nvim_list_wins()
 vim.cmd("2Vai x"); wait()
