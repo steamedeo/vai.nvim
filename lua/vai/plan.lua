@@ -249,12 +249,12 @@ function M.start(goal)
   if #vim.fn.getbufinfo({ bufmodified = 1 }) > 0 then
     warn("you have unsaved files, the plan is based on the saved versions")
   end
-  local vai, cwd = require("vai"), vim.fn.getcwd()
+  local vai, cwd, at = require("vai"), vim.fn.getcwd(), require("vai")._here()
   notify("planning...")
   require("vai.clip").attach(goal, function(full, clip_err)
   if clip_err then return notify(clip_err, vim.log.levels.ERROR) end
   goal = full -- the steps see the screenshot too
-  vai._run(prompt.plan(goal), function(err, out)
+  vai._run(prompt.plan(goal, at), function(err, out)
     if err == "stopped" then return end
     if err then return notify(err, vim.log.levels.ERROR) end
     local steps = prompt.parse_plan(out)

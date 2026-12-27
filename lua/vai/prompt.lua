@@ -2,7 +2,7 @@
 local M = {}
 
 -- The project's own decisions come first, wherever they are written down.
-local RULES = "Follow the project's own instructions and decisions: CLAUDE.md, AGENTS.md and the documents they point to. Read the ones that matter for this task first."
+local RULES = "Follow the project's own instructions and decisions, if it has any: CLAUDE.md, AGENTS.md and the documents they point to. Read the ones that matter for this task first. Do not mention them when there are none."
 local QUIET = "Write nothing outside the tags, unless the user must know something, such as why you did not do the task as asked."
 
 function M.replace(ctx)
@@ -28,12 +28,21 @@ function M.replace(ctx)
   }, "\n")
 end
 
-function M.search(task)
+--- Where the user is, so "this file" and "here" mean something. Empty when no file is open.
+---@param at? { path: string, line: integer, modified: boolean }
+local function open_file(at)
+  if not at then return "" end
+  return ("\nThe user has this file open: %s, cursor on line %d. Words like \"this file\" or \"here\" refer to it.%s"
+    .. " Use it only when the request refers to it; otherwise answer for the whole project and do not mention it."):format(
+    at.path, at.line, at.modified and " It has unsaved changes, so the copy on disk may be older." or "")
+end
+
+function M.search(task, at)
   return table.concat({
     "Answer a question about the project in the current directory. Read what you need. Do not edit any file.",
     RULES,
     "",
-    "Question: " .. task,
+    "Question: " .. task .. open_file(at),
     "",
     "First give the relevant locations, one per line, most relevant first, between <results> and </results>.",
     "Line format: relative/path:line:short note",
@@ -101,12 +110,12 @@ end
 
 ---------------------------------------------------------------- plans
 
-function M.plan(goal)
+function M.plan(goal, at)
   return table.concat({
     "Plan a code change in the project in the current directory. Read what you need. Do not edit any file.",
     RULES,
     "",
-    "Goal: " .. goal,
+    "Goal: " .. goal .. open_file(at),
     "",
     "Answer with one line per file to create or change, between <plan> and </plan>, each tag on its own line.",
     "Line format:",

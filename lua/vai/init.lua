@@ -178,15 +178,24 @@ function M.replace(first, last, task)
   end)
 end
 
+--- The file in the current window, for questions and plans. nil for scratch windows, help, file explorers.
+function M._here()
+  local buf = vim.api.nvim_get_current_buf()
+  local name = vim.api.nvim_buf_get_name(buf)
+  if vim.bo[buf].buftype ~= "" or name == "" then return end
+  return { path = vim.fn.fnamemodify(name, ":."), line = vim.api.nvim_win_get_cursor(0)[1], modified = vim.bo[buf].modified }
+end
+
 --- Ask a question about the project. Locations go to the quickfix list, an explanation opens in a window.
 function M.search(task)
+  local at = M._here()
   ask(task, "Ask about the project: ", function(t)
     local cwd = vim.fn.getcwd()
     notify("searching...")
     clip.attach(t, function(question, clip_err)
     if clip_err then return notify(clip_err, vim.log.levels.ERROR) end
     t = (clip.strip(t)) -- for titles
-    M._run(prompt.search(question), function(err, out)
+    M._run(prompt.search(question, at), function(err, out)
       if err == "stopped" then return end -- :Vai! already said so
       if err then return notify(err, vim.log.levels.ERROR) end
       local results, answer = prompt.parse_results(out), prompt.parse_answer(out)

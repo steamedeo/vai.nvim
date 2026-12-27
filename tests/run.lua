@@ -24,6 +24,9 @@ io.write("Sure!\n<replacement>\n  return 2\n\n  -- è\n</replacement>\n")]]),
   fail = fake("fail", [[io.stderr:write("not logged in"); os.exit(3)]]),
   find = fake("find", [[io.write("<results>\na.txt:2:here: it is\n- ghost.txt:1:no\n</results>")]]),
   explain = fake("explain", [[io.write("<results>\na.txt:1:start\n</results>\n<answer>\nIt **works**.\n\nsee </results>\nb.txt:1:x\n</answer>")]]),
+  here = fake("here", [[
+local i = io.read("*a"); local at = i:match("The user has this file open: ([^\n]-)%. Words")
+io.write("<results>\n</results>\n<answer>\n" .. (at or "no file") .. "\n</answer>")]]),
   refuse = fake("refuse", [[assert(io.read("*a"):find("CLAUDE.md", 1, true)); io.write("No: rule X.\nSee docs.\n<replacement>\nb\n</replacement>")]]),
   noted = fake("noted", [[io.write("<replacement>\nB\n</replacement>\nUsed the helper.")]]),
   only = fake("only", [[io.write("<results>\n</results>\n<answer>\nJust text\n</answer>")]]),
@@ -117,6 +120,13 @@ eq({ #q, q[1].lnum, q[1].text }, { 1, 2, "here: it is" }, "search fills quickfix
 eq(vim.bo.buftype, "quickfix", "locations alone open quickfix")
 vim.cmd("cclose")
 local wins = #vim.api.nvim_list_wins()
+t.set_provider("here")
+vim.cmd("edit a.txt | 2"); vim.cmd("Vai ?what is this file for"); wait()
+eq(all()[3], "a.txt, cursor on line 2", "question knows the open file and line"); vim.cmd("close")
+vim.cmd("enew"); vim.cmd("Vai ?what is this"); wait()
+eq(all()[3], "no file", "no open file: nothing about it"); vim.cmd("close")
+eq(p.plan("g", { path = "x.go", line = 3, modified = true }):find("x.go, cursor on line 3. Words like \"this file\" or \"here\" refer to it. It has unsaved changes", 1, true) ~= nil, true, "plan knows the open file, and that it is unsaved")
+vim.cmd("silent! %bwipeout!")
 t.set_provider("explain"); vim.cmd("Vai ?how"); wait()
 eq({ all(), vim.bo.filetype, vim.bo.modifiable }, { { "# how", "", "It **works**.", "", "see </results>", "b.txt:1:x" }, "markdown", false }, "explanation opens in a window")
 q = vim.fn.getqflist()
