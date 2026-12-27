@@ -24,6 +24,8 @@ io.write("Sure!\n<replacement>\n  return 2\n\n  -- è\n</replacement>\n")]]),
   fail = fake("fail", [[io.stderr:write("not logged in"); os.exit(3)]]),
   find = fake("find", [[io.write("<results>\na.txt:2:here: it is\n- ghost.txt:1:no\n</results>")]]),
   explain = fake("explain", [[io.write("<results>\na.txt:1:start\n</results>\n<answer>\nIt **works**.\n\nsee </results>\nb.txt:1:x\n</answer>")]]),
+  refuse = fake("refuse", [[assert(io.read("*a"):find("CLAUDE.md", 1, true)); io.write("No: rule X.\nSee docs.\n<replacement>\nb\n</replacement>")]]),
+  noted = fake("noted", [[io.write("<replacement>\nB\n</replacement>\nUsed the helper.")]]),
   only = fake("only", [[io.write("<results>\n</results>\n<answer>\nJust text\n</answer>")]]),
 } })
 
@@ -42,6 +44,12 @@ local function all() return vim.api.nvim_buf_get_lines(0, 0, -1, false) end
 eq(p.parse_results("<results>\nC:\\a b\\x.lua:3:n\n</results>")[1], { path = "C:\\a b\\x.lua", lnum = 3, note = "n" }, "windows path")
 eq(p.parse_replacement("<replacement>\r\na\r\nb\r\n</replacement>"), { "a", "b" }, "CRLF answer")
 eq(p.parse_replacement("<replacement>\n</replacement>"), {}, "empty answer deletes")
+eq({ p.note("Hi\r\n<replacement>\nx\n</replacement>\nBye", "replacement"), p.note(" <replacement>\nx\n</replacement>\n", "replacement") },
+  { "Hi\n\nBye", nil }, "note is the text around the answer")
+for name, text in pairs({ replace = p.replace({ task = "", path = "", filetype = "", first = 1, last = 1, before = "", selection = "", after = "" }),
+  search = p.search(""), plan = p.plan(""), step = p.step({ goal = "", plan = {}, step = "", path = "", needs = {} }) }) do
+  eq(text:find("CLAUDE.md, AGENTS.md and the documents they point to", 1, true) ~= nil, true, name .. " prompt asks to follow the project's rules")
+end
 
 t.set_provider("good"); buf({ "f()", "  return 1", "end" })
 vim.cmd("2Vai double it"); wait()
@@ -62,6 +70,16 @@ vim.cmd("1Vai x"); vim.cmd("enew"); wait()
 eq({ all(), vim.api.nvim_buf_get_lines(first, 0, -1, false) }, { { "" }, { "NEW", "b" } }, "lands in the original file after switching")
 buf({ "" }); vim.cmd("Vai write it"); wait()
 eq(all(), { "NEW" }, "fills a new empty file")
+
+t.set_provider("refuse"); buf({ "a", "b", "c" }); local tick = vim.b.changedtick
+local wins0 = #vim.api.nvim_list_wins()
+vim.cmd("2Vai x"); wait()
+eq({ vim.bo.filetype, vim.bo.modifiable, vim.api.nvim_buf_get_lines(0, 2, -1, false), msgs[#msgs] },
+  { "markdown", false, { "No: rule X.", "See docs." }, "vai: left unchanged, see the note (q closes it)" }, "refusal: its reason opens in a window")
+vim.cmd("close")
+eq({ all(), vim.b.changedtick, #vim.api.nvim_list_wins() }, { { "a", "b", "c" }, tick, wins0 }, "refusal leaves the buffer untouched")
+t.set_provider("noted"); vim.cmd("2Vai x"); wait()
+eq({ all(), msgs[#msgs] }, { { "a", "B", "c" }, "vai: done, press u to undo: Used the helper." }, "short note goes in the message")
 
 for name, want in pairs({ bad = "refuse", fail = "not logged in" }) do
   t.set_provider(name); buf({ "a" }); vim.cmd("1Vai x"); wait()

@@ -1,10 +1,15 @@
 -- Prompt text and answer parsing. No editor state, so it is easy to test or port.
 local M = {}
 
+-- The project's own decisions come first, wherever they are written down.
+local RULES = "Follow the project's own instructions and decisions: CLAUDE.md, AGENTS.md and the documents they point to. Read the ones that matter for this task first."
+local QUIET = "Write nothing outside the tags, unless the user must know something, such as why you did not do the task as asked."
+
 function M.replace(ctx)
   return table.concat({
     "You are editing one selection of a file inside a text editor.",
     "You may read other project files for context. Do not try to edit any file.",
+    RULES,
     "",
     "Task: " .. ctx.task,
     "",
@@ -17,12 +22,16 @@ function M.replace(ctx)
     "",
     "Answer with the full new text for the selection only, between <replacement> and </replacement>,",
     "each tag on its own line. Keep the original indentation. No markdown fences inside the tags.",
+    "If the task goes against the project's instructions, follow the instructions instead: change the text so it",
+    "follows them, or give the selection back unchanged, and say why outside the tags.",
+    QUIET,
   }, "\n")
 end
 
 function M.search(task)
   return table.concat({
     "Answer a question about the project in the current directory. Read what you need. Do not edit any file.",
+    RULES,
     "",
     "Question: " .. task,
     "",
@@ -76,6 +85,14 @@ function M.parse_results(out)
   return items
 end
 
+--- What the AI wrote outside the answer blocks, such as why it left the text unchanged. nil when nothing.
+function M.note(out, ...)
+  out = out:gsub("\r\n", "\n")
+  for _, tag in ipairs({ ... }) do out = out:gsub("<" .. tag .. ">.*</" .. tag .. ">", "") end
+  out = vim.trim((out:gsub("<nochange>", "")))
+  return out ~= "" and out or nil
+end
+
 ---@return string[]|nil lines nil when there is no explanation
 function M.parse_answer(out)
   local body = vim.trim(block(out, "answer") or "")
@@ -87,6 +104,7 @@ end
 function M.plan(goal)
   return table.concat({
     "Plan a code change in the project in the current directory. Read what you need. Do not edit any file.",
+    RULES,
     "",
     "Goal: " .. goal,
     "",
@@ -100,6 +118,9 @@ function M.plan(goal)
     "- Each line must be clear on its own: name the functions, types and signatures that other files rely on.",
     "- Files can only be created or changed, not deleted or renamed.",
     "- If nothing needs to change, leave the block empty.",
+    "- If the goal goes against the project's instructions, plan a version that follows them, or leave the block empty,",
+    "  and say why outside the tags.",
+    QUIET,
   }, "\n")
 end
 
@@ -108,6 +129,8 @@ function M.step(ctx)
   local t = {
     "You are doing one step of a planned change. Other steps are done separately, some at the same time.",
     "You may read other project files for context. Do not try to edit any file.",
+    RULES,
+    "If the step goes against them, follow the instructions instead and say why outside the tags. " .. QUIET,
     "",
     "Goal: " .. ctx.goal,
     "",

@@ -131,10 +131,13 @@ local function render(p)
   for _, s in ipairs(p.steps) do width = math.max(width, vim.fn.strdisplaywidth(s.path)) end
   for i, s in ipairs(p.steps) do
     local note = s.what
-    if s.state == "failed" then
+    local said = s.note and ("  note: " .. s.note:gsub("%s+", " ")) or ""
+    if s.state == "same" and s.note then
+      note = s.note:gsub("%s+", " ")
+    elseif s.state == "failed" then
       note = s.err:gsub("%s+", " ")
     elseif s.state == "ready" then
-      note = ("%s+%d -%d  %s"):format(s.base and "" or "new ", s.added, s.removed, s.what)
+      note = ("%s+%d -%d  %s%s"):format(s.base and "" or "new ", s.added, s.removed, s.what, said)
     elseif s.state == "waiting" and #s.after > 0 then
       note = ("needs %s  %s"):format(table.concat(s.after, ", "), s.what)
     end
@@ -205,13 +208,18 @@ function M.parse(lines, cwd)
   return steps, by_id
 end
 
-local function open_draft(goal, cwd, steps)
+local function open_draft(goal, cwd, steps, note)
   M.current = { goal = goal, cwd = cwd, phase = "draft" }
   show()
-  local lines = { "# " .. goal, "# Edit or delete lines, then press Enter to run. Nothing has changed yet.", "" }
+  local lines = { "# " .. goal, "# Edit or delete lines, then press Enter to run. Nothing has changed yet." }
+  for line in vim.gsplit(note or "", "\n", { plain = true }) do
+    if note then lines[#lines + 1] = vim.trim("# " .. line) end
+  end
+  lines[#lines + 1] = ""
+  local first = #lines + 1
   vim.list_extend(lines, steps)
   set_text(M.current, lines)
-  vim.api.nvim_win_set_cursor(0, { math.min(4, #lines), 0 })
+  vim.api.nvim_win_set_cursor(0, { math.min(first, #lines), 0 })
 end
 
 --- Ask for a plan. Without a goal, reopen the current one.
@@ -242,8 +250,9 @@ function M.start(goal)
     if err then return notify(err, vim.log.levels.ERROR) end
     local steps = prompt.parse_plan(out)
     if not steps then return warn("no plan in the answer:\n" .. vim.trim(out)) end
-    if #steps == 0 then return notify("nothing to change for this goal") end
-    open_draft(goal, cwd, steps)
+    local note = prompt.note(out, "plan")
+    if #steps == 0 then return vai.tell("nothing to change for this goal", note, goal) end
+    open_draft(goal, cwd, steps, note)
     notify(("%d step(s) proposed"):format(#steps))
   end, cwd)
 end
@@ -258,7 +267,8 @@ local function finish(s, err, out)
   if err == "stopped" then s.state = "stopped" return end
   if err then s.state, s.err = "failed", err return end
   local lines, why = prompt.parse_step(out, s.base)
-  if not lines then s.state, s.err = "failed", why return end
+  s.note = prompt.note(out, "edit", "file")
+  if not lines then s.state, s.err, s.note = "failed", why .. (s.note and ": " .. s.note or ""), nil return end
   if s.base and vim.deep_equal(lines, s.base) then s.state = "same" return end
   s.state, s.proposed, s.added, s.removed = "ready", lines, 0, 0
   local text = function(l) return l and table.concat(l, "\n") .. "\n" or "" end
@@ -318,7 +328,7 @@ end
 
 --- Back to waiting, together with every step that was built on this one.
 local function reset(p, s)
-  s.state, s.token, s.proposed = "waiting", s.token + 1, nil
+  s.state, s.token, s.proposed, s.note = "waiting", s.token + 1, nil, nil
   if s.job then runner.stop(s.job); s.job = nil end
   for _, other in ipairs(p.steps) do
     if vim.tbl_contains(other.after, s.id) and not done[other.state] and other.state ~= "waiting" then reset(p, other) end

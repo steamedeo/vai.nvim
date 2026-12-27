@@ -102,6 +102,7 @@ To create a file, open it with `:e path/new_file.py` and run `:vai <what it shou
 
 ## Good to know
 
+- **Project rules come first.** vai asks the AI to follow your `CLAUDE.md`, `AGENTS.md` and the documents they point to, and to read the relevant ones first. If it does not do what you asked, for example because the request breaks a documented rule, vai shows its reason: in the message when it is short, in a window when it is long (`q` closes it). In a plan, notes appear in the plan window.
 - **Saving is up to you.** Changes stay unsaved until you use `:w`, `:wa`, or `S` in a plan.
 - **Your edits win.** If you change the same lines while vai works, your text stays and the answer is yanked, so you can paste it with `p`.
 - **Closed files are fine.** The file is loaded again in the background and gets the change, unsaved.

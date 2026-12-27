@@ -30,6 +30,13 @@ q       Close the window.
 
 In the diff: a accepts, x rejects, q goes back.
 
+PROJECT RULES                                                   *vai-rules*
+
+Every request asks the AI to follow the project's CLAUDE.md, AGENTS.md and
+the documents they point to. When it does not do what you asked, it says why:
+in the message, or in a window when the note is long (q closes it). In a
+plan, notes are shown in the plan window.
+
 SETUP                                                           *vai-setup*
 
 Defaults: >lua

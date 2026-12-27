@@ -75,6 +75,37 @@ local function reopen(buf, file)
   return buf
 end
 
+--- Go to a normal window first: file explorers may close or take over a split made from their floating window.
+local function leave_float()
+  local function floating(win) return vim.api.nvim_win_get_config(win).relative ~= "" end
+  if not floating(0) then return end
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if not floating(win) then return vim.api.nvim_set_current_win(win) end
+  end
+end
+
+--- Show an explanation in a scratch window.
+local function show_answer(question, lines)
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, vim.list_extend({ "# " .. question:gsub("\n", " "), "" }, lines))
+  vim.bo[buf].bufhidden = "wipe"
+  vim.bo[buf].filetype = "markdown"
+  vim.bo[buf].modifiable = false
+  vim.keymap.set("n", "q", "<cmd>close<CR>", { buffer = buf, nowait = true, desc = "vai: close" })
+  leave_float()
+  local win = vim.api.nvim_open_win(buf, true, { split = "below", win = -1, height = math.max(3, math.floor(vim.o.lines / 2)) })
+  local wo = vim.wo[win][0]
+  wo.wrap, wo.linebreak, wo.breakindent = true, true, true
+end
+
+--- Tell how a request ended, with the AI's note: short notes in the message, longer ones in a window.
+function M.tell(msg, note, title, level)
+  if not note then return notify(msg, level) end
+  if not note:find("\n") and #note <= 120 then return notify(msg .. ": " .. note, level) end
+  show_answer("vai: " .. title, vim.split(note, "\n", { plain = true }))
+  notify(msg .. ", see the note (q closes it)", level)
+end
+
 --- Replace whole lines first..last (1-based, inclusive) with the AI's answer.
 function M.replace(first, last, task)
   local buf = vim.api.nvim_get_current_buf()
@@ -116,6 +147,10 @@ function M.replace(first, last, task)
       if not lines then
         return notify("no replacement in the answer:\n" .. vim.trim(out), vim.log.levels.WARN)
       end
+      local note = prompt.note(out, "replacement")
+      if vim.deep_equal(lines, original) then
+        return M.tell("left unchanged", note, t, note and vim.log.levels.WARN)
+      end
       local target = reopen(buf, file)
       if target and not (a and b) then -- the file was closed, so the marks are gone
         a = locate(target, original, first - 1)
@@ -130,36 +165,10 @@ function M.replace(first, last, task)
         return notify(ctx.path .. " changed meanwhile, answer yanked instead (press p)", vim.log.levels.WARN)
       end
       vim.api.nvim_buf_set_lines(buf, a, b + 1, false, lines)
-      if buf == vim.api.nvim_get_current_buf() then
-        notify("done, press u to undo")
-      else
-        notify(("done in %s, not saved yet"):format(ctx.path))
-      end
+      local here = buf == vim.api.nvim_get_current_buf()
+      M.tell(here and "done, press u to undo" or ("done in %s, not saved yet"):format(ctx.path), note, t)
     end)
   end)
-end
-
---- Go to a normal window first: file explorers may close or take over a split made from their floating window.
-local function leave_float()
-  local function floating(win) return vim.api.nvim_win_get_config(win).relative ~= "" end
-  if not floating(0) then return end
-  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
-    if not floating(win) then return vim.api.nvim_set_current_win(win) end
-  end
-end
-
---- Show an explanation in a scratch window.
-local function show_answer(question, lines)
-  local buf = vim.api.nvim_create_buf(false, true)
-  vim.api.nvim_buf_set_lines(buf, 0, -1, false, vim.list_extend({ "# " .. question:gsub("\n", " "), "" }, lines))
-  vim.bo[buf].bufhidden = "wipe"
-  vim.bo[buf].filetype = "markdown"
-  vim.bo[buf].modifiable = false
-  vim.keymap.set("n", "q", "<cmd>close<CR>", { buffer = buf, nowait = true, desc = "vai: close" })
-  leave_float()
-  local win = vim.api.nvim_open_win(buf, true, { split = "below", win = -1, height = math.max(3, math.floor(vim.o.lines / 2)) })
-  local wo = vim.wo[win][0]
-  wo.wrap, wo.linebreak, wo.breakindent = true, true, true
 end
 
 --- Ask a question about the project. Locations go to the quickfix list, an explanation opens in a window.

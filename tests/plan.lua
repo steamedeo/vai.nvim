@@ -35,7 +35,7 @@ local q = io.read("*a")
 local log = %q
 local function note(s) local f = io.open(log, "a"); f:write(s .. "\n"); f:close() end
 if q:find("^Plan a code change") then
-  io.write("Here:\n<plan>\n1. src/new.py: add Item\n2. src/a.py (after 1): use Item\n3. src/b.py: say hello\n4. src/bad.py: break\n</plan>")
+  io.write("<plan>\n1. src/new.py: add Item\n2. src/a.py (after 1): use Item\n3. src/b.py: say hello\n4. src/bad.py: break\n</plan>")
   return
 end
 local path = q:match("Change only this file: (%%S+)")
@@ -123,6 +123,20 @@ else io.write("sorry") end]]):format(log))
   eq(states(), { "working", "waiting", "waiting" }, "parallel limit"); vim.cmd("Vai!"); settle()
   vim.cmd("close"); vim.cmd("Vai +"); eq(vim.bo.filetype, "vaiplan", ":Vai + reopens the plan")
   t.setup({ max_parallel = 4 })
+
+  -- notes: why the plan or a step differs from what was asked
+  t.config.providers.plan = h.fake("noted", [[
+local q = io.read("*a"); assert(q:find("CLAUDE.md", 1, true))
+if q:find("^Plan") then io.write("Rule Y applies.\n<plan>\n1. src/a.py: a\n2. src/b.py: b\n</plan>")
+elseif q:find("only this file: src/a.py", 1, true) then io.write("Kept as is:\nrule Y.\n<nochange>")
+else io.write("<edit>\n<old>\nhi\n</old>\n<new>\nhey\n</new>\n</edit>\nShort.") end]])
+  reset_files(); vim.cmd("Vai +x"); settle()
+  eq({ vim.list_slice(h.all(), 3, 5), vim.api.nvim_win_get_cursor(0)[1] }, { { "# Rule Y applies.", "", "1. src/a.py: a" }, 5 }, "plan note shown in the draft")
+  press("<CR>"); settle()
+  eq({ states(), h.all()[4]:match("Kept as is: rule Y%.$") ~= nil, h.all()[5]:match("b  note: Short%.$") ~= nil }, { { "same", "ready" }, true, true }, "step notes shown in the plan")
+  t.config.providers.plan = h.fake("empty", [[io.write("Against rule Y.\n<plan>\n</plan>")]])
+  vim.cmd("Vai +y"); settle()
+  eq(h.msgs[#h.msgs], "vai: nothing to change for this goal: Against rule Y.", "empty plan says why")
 
   t.config.providers.plan = h.fake("one", [[io.write(io.read("*a"):find("^Plan") and "<plan>\n1. new/dir/x.py: a\n</plan>" or "<file>\nhi\n</file>")]])
   vim.cmd("silent! tabonly | silent! only | silent! %bwipeout!"); vim.cmd("Vai! "); vim.cmd("Vai +x"); settle()
