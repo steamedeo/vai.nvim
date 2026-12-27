@@ -7,7 +7,7 @@ local ns = vim.api.nvim_create_namespace("vai")
 M.config = {
   provider = "claude",      -- "claude" or "copilot"
   models = {},              -- e.g. { claude = "sonnet" }; empty means the CLI's own default
-  key = nil,                -- e.g. "<leader>v": replace in visual mode, search in normal mode
+  key = nil,                -- e.g. "<leader>v": replace in visual mode, ask in normal mode
   timeout = 180000,         -- ms
   max_parallel = 4,         -- steps of a plan that run at the same time
   context_lines = 100,      -- buffer lines sent above and below the selection
@@ -26,7 +26,7 @@ function M.setup(opts)
   local key = M.config.key
   if key then
     vim.keymap.set("x", key, ":Vai<CR>", { silent = true, desc = "AI replace" })
-    vim.keymap.set("n", key, "<cmd>Vai ?<CR>", { desc = "AI search" })
+    vim.keymap.set("n", key, "<cmd>Vai ?<CR>", { desc = "AI question" })
   end
 end
 
@@ -139,27 +139,46 @@ function M.replace(first, last, task)
   end)
 end
 
---- Ask a question about the project and put the locations in the quickfix list.
+--- Show an explanation in a scratch window.
+local function show_answer(question, lines)
+  local buf = vim.api.nvim_create_buf(false, true)
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, vim.list_extend({ "# " .. question:gsub("\n", " "), "" }, lines))
+  vim.bo[buf].bufhidden = "wipe"
+  vim.bo[buf].filetype = "markdown"
+  vim.bo[buf].modifiable = false
+  vim.keymap.set("n", "q", "<cmd>close<CR>", { buffer = buf, nowait = true, desc = "vai: close" })
+  local win = vim.api.nvim_open_win(buf, true, { split = "below", win = -1, height = math.max(3, math.floor(vim.o.lines / 2)) })
+  local wo = vim.wo[win][0]
+  wo.wrap, wo.linebreak, wo.breakindent = true, true, true
+end
+
+--- Ask a question about the project. Locations go to the quickfix list, an explanation opens in a window.
 function M.search(task)
-  ask(task, "What do you want to find? ", function(t)
+  ask(task, "Ask about the project: ", function(t)
     local cwd = vim.fn.getcwd()
     notify("searching...")
     M._run(prompt.search(t), function(err, out)
       if err == "stopped" then return end -- :Vai! already said so
       if err then return notify(err, vim.log.levels.ERROR) end
-      local results = prompt.parse_results(out)
-      if not results then
+      local results, answer = prompt.parse_results(out), prompt.parse_answer(out)
+      if not (results or answer) then
         return notify("no results block in the answer:\n" .. vim.trim(out), vim.log.levels.WARN)
       end
       local items = {}
-      for _, r in ipairs(results) do
+      for _, r in ipairs(results or {}) do
         local abs = (r.path:match("^/") or r.path:match("^%a:[/\\]")) and r.path or (cwd .. "/" .. r.path)
         if vim.uv.fs_stat(abs) then -- drop invented paths
           items[#items + 1] = { filename = abs, lnum = r.lnum, text = r.note }
         end
       end
+      if #items > 0 then
+        vim.fn.setqflist({}, " ", { title = "vai: " .. t, items = items })
+      end
+      if answer then
+        show_answer(t, answer)
+        return notify(#items > 0 and "press q to close, :copen for the places in the code" or "press q to close")
+      end
       if #items == 0 then return notify("nothing found") end
-      vim.fn.setqflist({}, " ", { title = "vai: " .. t, items = items })
       vim.cmd("botright copen " .. math.min(10, math.max(3, #items)))
     end)
   end)

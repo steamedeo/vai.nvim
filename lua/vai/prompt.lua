@@ -22,13 +22,17 @@ end
 
 function M.search(task)
   return table.concat({
-    "Search the project in the current directory. Do not edit any file.",
+    "Answer a question about the project in the current directory. Read what you need. Do not edit any file.",
     "",
-    "Find: " .. task,
+    "Question: " .. task,
     "",
-    "Answer with one location per line, most relevant first, between <results> and </results>.",
+    "First give the relevant locations, one per line, most relevant first, between <results> and </results>.",
     "Line format: relative/path:line:short note",
-    "If nothing matches, leave the block empty.",
+    "If there are none, leave the block empty.",
+    "",
+    "If the question asks where something is, or to find or list places, stop there.",
+    "Only if a list of locations does not answer it (how, why, what does it do), add a short explanation",
+    "in Markdown between <answer> and </answer>, each tag on its own line.",
   }, "\n")
 end
 
@@ -58,6 +62,7 @@ end
 
 ---@return { path: string, lnum: integer, note: string }[]|nil
 function M.parse_results(out)
+  out = out:gsub("<answer>.*</answer>", "") -- the explanation may mention the results tag
   local body = block(out, "results")
   if not body then return end
   local items = {}
@@ -69,6 +74,12 @@ function M.parse_results(out)
     end
   end
   return items
+end
+
+---@return string[]|nil lines nil when there is no explanation
+function M.parse_answer(out)
+  local body = vim.trim(block(out, "answer") or "")
+  if body ~= "" then return vim.split(body, "\n", { plain = true }) end
 end
 
 ---------------------------------------------------------------- plans

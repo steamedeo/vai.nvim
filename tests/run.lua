@@ -23,6 +23,8 @@ io.write("Sure!\n<replacement>\n  return 2\n\n  -- è\n</replacement>\n")]]),
   bad = fake("bad", [[io.write("I refuse")]]),
   fail = fake("fail", [[io.stderr:write("not logged in"); os.exit(3)]]),
   find = fake("find", [[io.write("<results>\na.txt:2:here: it is\n- ghost.txt:1:no\n</results>")]]),
+  explain = fake("explain", [[io.write("<results>\na.txt:1:start\n</results>\n<answer>\nIt **works**.\n\nsee </results>\nb.txt:1:x\n</answer>")]]),
+  only = fake("only", [[io.write("<results>\n</results>\n<answer>\nJust text\n</answer>")]]),
 } })
 
 local n = 0
@@ -70,6 +72,18 @@ vim.fn.writefile({ "1", "2" }, dir .. "/a.txt")
 t.set_provider("find"); vim.cmd("Vai ?where"); wait()
 local q = vim.fn.getqflist()
 eq({ #q, q[1].lnum, q[1].text }, { 1, 2, "here: it is" }, "search fills quickfix, drops missing files")
+eq(vim.bo.buftype, "quickfix", "locations alone open quickfix")
+vim.cmd("cclose")
+local wins = #vim.api.nvim_list_wins()
+t.set_provider("explain"); vim.cmd("Vai ?how"); wait()
+eq({ all(), vim.bo.filetype, vim.bo.modifiable }, { { "# how", "", "It **works**.", "", "see </results>", "b.txt:1:x" }, "markdown", false }, "explanation opens in a window")
+q = vim.fn.getqflist()
+eq({ #q, q[1].text }, { 1, "start" }, "its places go to quickfix")
+vim.api.nvim_feedkeys("q", "tx", false)
+eq(#vim.api.nvim_list_wins(), wins, "q closes the explanation")
+t.set_provider("only"); vim.cmd("Vai ?why"); wait()
+eq({ all()[3], #vim.fn.getqflist() }, { "Just text", 1 }, "no places: old quickfix list kept")
+vim.cmd("close")
 local function read(f) vim.cmd("silent buffer " .. vim.fn.bufadd(f)); return all() end
 vim.o.hidden = true
 for _, how in ipairs({ "edit b.txt", "bdelete", "bwipeout" }) do

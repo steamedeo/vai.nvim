@@ -6,7 +6,9 @@ Lowercase `:vai` is expanded to `:Vai`.
 
 :[range]Vai {task}      Rewrite the current line or [range]. Without {task},
                         asks for it. In an empty new file, writes its content.
-:Vai ?{question}        Search the project. Results go to the |quickfix| list.
+:Vai ?{question}        Ask about the project. "Where" questions open the places
+                        in the |quickfix| list. Other questions open an
+                        explanation: q closes it, |:copen| shows the places.
 :Vai +{goal}            Plan a change across several files, see |vai-plan|.
 :Vai +                  Reopen the current plan.
 :Vai!                   Stop all running requests.
@@ -34,7 +36,7 @@ Defaults: >lua
     require("vai").setup({
       provider = "claude",   -- or "copilot"
       models = {},           -- { claude = "sonnet" }, empty: the CLI decides
-      key = nil,             -- "<leader>v": change in visual, search in normal
+      key = nil,             -- "<leader>v": change in visual, ask in normal
       max_parallel = 4,      -- plan steps that run at the same time
       timeout = 180000,      -- milliseconds
       context_lines = 100,   -- lines sent above and below the selection

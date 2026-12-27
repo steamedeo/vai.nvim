@@ -8,7 +8,8 @@ Ask for a change, keep typing, review the result. All inside Neovim, using the A
 
 ```vim
 :vai add type hints                 " change the selected lines
-:vai ?where do we apply discounts   " search the project
+:vai ?where do we apply discounts   " find places in the project
+:vai ?how are discounts calculated  " get an explanation
 :vai +free shipping over 50 euros   " plan a change across several files
 ```
 
@@ -57,12 +58,13 @@ nvim --clean -u tests/try.lua
 |---|---|
 | `:vai add type hints` | Changes the selected lines, or the current line |
 | `:vai ?where is auth handled` | Finds places in the project and opens them in quickfix |
+| `:vai ?how does auth work` | Explains it in a window. `q` closes it, `:copen` lists the places in the code |
 | `:vai +move auth to JWT` | Plans and runs a change across several files |
 | `:vai +` | Reopens the current plan |
 | `:vai!` | Stops all running requests |
 | `:vai @copilot` | Switches CLI (`@claude` to go back) |
 
-With `key` set, select lines and press it to change them, or press it in normal mode to search.
+With `key` set, select lines and press it to change them, or press it in normal mode to ask a question.
 
 To create a file, open it with `:e path/new_file.py` and run `:vai <what it should contain>`.
 
@@ -114,7 +116,7 @@ To create a file, open it with `:e path/new_file.py` and run `:vai <what it shou
 |---|---|---|
 | `provider` | `"claude"` | CLI to use |
 | `models` | `{}` | Model per CLI, e.g. `{ claude = "sonnet" }` |
-| `key` | none | Shortcut: change (visual) and search (normal) |
+| `key` | none | Shortcut: change (visual) and ask (normal) |
 | `max_parallel` | `4` | Plan steps that run at the same time |
 | `timeout` | `180000` | Milliseconds before a request is stopped |
 | `context_lines` | `100` | Lines sent above and below the selection |
@@ -127,7 +129,7 @@ To create a file, open it with `:e path/new_file.py` and run `:vai <what it shou
 | `lua/vai/prompt.lua` | Prompts and answer parsing, no editor state |
 | `lua/vai/plan.lua` | Plan, run and review across files |
 | `lua/vai/runner.lua` | Runs the CLI |
-| `lua/vai/init.lua` | Single edits, search and setup |
+| `lua/vai/init.lua` | Single edits, questions and setup |
 
 Run the tests. They use a fake CLI, so no login is needed:
 

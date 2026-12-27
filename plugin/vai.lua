@@ -2,7 +2,7 @@ if vim.g.loaded_vai then return end
 vim.g.loaded_vai = true
 
 -- :Vai task   replace the current line or the selected lines
--- :Vai ?text  search the project
+-- :Vai ?text  ask about the project: places in the code or an explanation
 -- :Vai +goal   plan a change across files (:Vai + reopens the plan)
 -- :Vai @name  switch CLI
 -- :Vai!       stop running requests
@@ -24,7 +24,7 @@ end, {
   range = true,
   bang = true,
   nargs = "*",
-  desc = "AI: replace lines, ?search, +plan, @provider, ! to stop",
+  desc = "AI: replace lines, ?question, +plan, @provider, ! to stop",
   complete = function(lead)
     local names = vim.tbl_map(function(n) return "@" .. n end, vim.tbl_keys(require("vai").config.providers))
     return vim.tbl_filter(function(n) return vim.startswith(n, lead) end, names)
