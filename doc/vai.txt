@@ -29,6 +29,7 @@ PLAN WINDOW                                                      *vai-plan*
 Before running, the plan is plain text. One line per file: >
     1. path/file: what to change
     2. path/other (after 1): what to change
+       an indented line adds a note to the step above
 <
 <CR>    Run the plan. After that: show the diff of the step.
 a       Accept the step. The file changes in Neovim but is not saved.

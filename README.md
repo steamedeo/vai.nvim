@@ -77,7 +77,7 @@ vai sends the selected lines, plus 100 lines above and below, and replaces the s
 2. shop/cart.py (after 1): use Item in subtotal and checkout
 ```
 
-1. **Plan.** Edit it like any text: reword, delete or add lines. `(after 1)` means "needs the result of step 1". Press `Enter` to run.
+1. **Plan.** Edit it like any text: reword, delete or add lines. `(after 1)` means "needs the result of step 1". Indented lines under a step are notes for that step. Press `Enter` to run.
 2. **Run.** Steps run 4 at a time, unless one waits for another. Close the window and keep working; `:vai +` brings it back.
 3. **Review.** Nothing changes until you accept. `Enter` shows the diff of a file. `a` and `A` change the files in Neovim without saving; `S` or `:wa` saves them. The plan closes once everything is reviewed and saved.
 

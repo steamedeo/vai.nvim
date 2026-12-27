@@ -140,6 +140,8 @@ function M.plan(goal, at)
     "- One line per file, never the same file twice. As few files as the goal needs, tests included if the project has tests.",
     "- Use (after N) only when the step needs new code from step N. Other steps run at the same time.",
     "- Each line must be clear on its own: name the functions, types and signatures that other files rely on.",
+    "- Keep each step on a single line, a sentence or two. Never write the file's content, outlines or sub-lists in the plan:",
+    "  the step writes the file later, with the full goal in front of it.",
     "- Files can only be created or changed, not deleted or renamed.",
     "- If nothing needs to change, leave the block empty.",
     "- If the goal goes against the project's instructions, plan a version that follows them, or leave the block empty,",

@@ -175,7 +175,10 @@ end
 function M.parse(lines, cwd)
   local steps, by_id, files = {}, {}, {}
   for n, line in ipairs(lines) do
-    if line:match("%S") and not line:match("^%s*#") then
+    if line:match("^%s+%S") and #steps > 0 and not line:match("^%s*#") then
+      -- an indented line continues the step above, such as an outline of what to write
+      steps[#steps].what = steps[#steps].what .. " " .. vim.trim(line)
+    elseif line:match("%S") and not line:match("^%s*#") then
       local id, path, what = line:match("^%s*(%d+)[.)]%s+(.-)%s*:%s+(.+)$")
       if not id then return nil, ("line %d should look like: 1. path/file: what to change"):format(n) end
       local after = {}

@@ -27,6 +27,9 @@ return function(h)
   eq(why("1. a (after 2): y", "2. b (after 1): z"), "steps wait for each other in a circle, check the (after ...) parts", "circle")
   local st = plan.parse({ "3) app/(auth)/p.tsx (after 1, 2): do: it" }, cwd)[1]
   eq({ st.path, st.what, st.after }, { "app/(auth)/p.tsx", "do: it", {} }, "brackets in path, deleted steps ignored")
+  local long = plan.parse({ "1. docs/a.md: write it with:", "   1. **One.** x", "", "   2. Two: y", "2. b.md: z" }, cwd)
+  eq({ #long, long[1].what, long[2].path }, { 2, "write it with: 1. **One.** x 2. Two: y", "b.md" }, "indented lines belong to the step above")
+  eq(p.plan("g"):find("Keep each step on a single line", 1, true) ~= nil, true, "plan prompt asks for one line per step")
 
   -- fake CLI: answers depend on the step, and it logs when each one runs
   local log = cwd .. "/../log" .. vim.uv.hrtime()
