@@ -125,6 +125,9 @@ else io.write("sorry") end]]):format(log))
   vim.api.nvim_buf_set_lines(0, 3, -1, false, many); press("<CR>")
   eq(states(), { "working", "waiting", "waiting" }, "parallel limit"); vim.cmd("Vai!"); settle()
   vim.cmd("close"); vim.cmd("Vai +"); eq(vim.bo.filetype, "vaiplan", ":Vai + reopens the plan")
+  vim.cmd("only"); press("q")
+  eq({ vim.bo.filetype ~= "vaiplan", #vim.api.nvim_list_wins() }, { true, 1 }, "q leaves the plan when it is the last window")
+  vim.cmd("Vai +"); eq(vim.bo.filetype, "vaiplan", "and :Vai + brings it back")
   t.setup({ max_parallel = 4 })
 
   -- notes: why the plan or a step differs from what was asked

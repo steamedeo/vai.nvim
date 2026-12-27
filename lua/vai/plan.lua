@@ -396,7 +396,13 @@ end
 function M.close()
   local p = M.current
   for _, win in ipairs(p.buf and vim.fn.win_findbuf(p.buf) or {}) do
-    pcall(vim.api.nvim_win_close, win, false) -- fails only for the last window, then it stays
+    if not pcall(vim.api.nvim_win_close, win, false) then
+      -- the last window cannot close: show another buffer in it, the plan stays for :vai +
+      vim.api.nvim_win_call(win, function()
+        local alt = vim.fn.bufnr("#")
+        if alt > 0 and alt ~= p.buf and vim.fn.buflisted(alt) == 1 then vim.cmd("buffer " .. alt) else vim.cmd("enew") end
+      end)
+    end
   end
 end
 
