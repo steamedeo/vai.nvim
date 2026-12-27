@@ -56,6 +56,7 @@ eq({ p.note("Hi\r\n<replacement>\nx\n</replacement>\nBye", "replacement"), p.not
 for name, text in pairs({ replace = p.replace({ task = "", path = "", filetype = "", first = 1, last = 1, before = "", selection = "", after = "" }),
   search = p.search(""), plan = p.plan(""), step = p.step({ goal = "", plan = {}, step = "", path = "", needs = {} }) }) do
   eq(text:find("CLAUDE.md, AGENTS.md and the documents they point to", 1, true) ~= nil, true, name .. " prompt asks to follow the project's rules")
+  eq(text:find("You cannot run commands (git, tests, builds, installs) and there is no follow-up conversation.", 1, true) ~= nil, true, name .. " prompt says what vai cannot do")
 end
 
 t.set_provider("good"); buf({ "f()", "  return 1", "end" })

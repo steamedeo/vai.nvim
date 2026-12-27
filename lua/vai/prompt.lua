@@ -3,12 +3,18 @@ local M = {}
 
 -- The project's own decisions come first, wherever they are written down.
 local RULES = "Follow the project's own instructions and decisions, if it has any: CLAUDE.md, AGENTS.md and the documents they point to. Read the ones that matter for this task first. Do not mention them when there are none."
+-- The AI runs one-shot and read-only, and does not know it unless told.
+local LIMITS = "You are running inside vai, a Neovim plugin: you can read and search files, and vai applies the text you return."
+  .. " You cannot run commands (git, tests, builds, installs) and there is no follow-up conversation."
+  .. " If part of the request needs that, such as committing or pushing, do the rest and say in one line"
+  .. " that the user has to do that part, for example with git in a terminal. Never offer to do it later."
 local QUIET = "Write nothing outside the tags, unless the user must know something, such as why you did not do the task as asked."
 
 function M.replace(ctx)
   return table.concat({
     "You are editing one selection of a file inside a text editor.",
     "You may read other project files for context. Do not try to edit any file.",
+    LIMITS,
     RULES,
     "",
     "Task: " .. ctx.task,
@@ -47,6 +53,7 @@ end
 function M.search(task, at)
   return table.concat({
     "Answer a question about the project in the current directory. Read what you need. Do not edit any file.",
+    LIMITS,
     RULES,
     "",
     "Question: " .. task .. open_file(at),
@@ -120,6 +127,7 @@ end
 function M.plan(goal, at)
   return table.concat({
     "Plan a code change in the project in the current directory. Read what you need. Do not edit any file.",
+    LIMITS,
     RULES,
     "",
     "Goal: " .. goal .. open_file(at),
@@ -145,6 +153,7 @@ function M.step(ctx)
   local t = {
     "You are doing one step of a planned change. Other steps are done separately, some at the same time.",
     "You may read other project files for context. Do not try to edit any file.",
+    LIMITS,
     RULES,
     "If the step goes against them, follow the instructions instead and say why outside the tags. " .. QUIET,
     "",
