@@ -84,6 +84,18 @@ eq(#vim.api.nvim_list_wins(), wins, "q closes the explanation")
 t.set_provider("only"); vim.cmd("Vai ?why"); wait()
 eq({ all()[3], #vim.fn.getqflist() }, { "Just text", 1 }, "no places: old quickfix list kept")
 vim.cmd("close")
+-- like neo-tree: a floating window that closes any split made from it
+for name, ft in pairs({ only = "markdown", find = "qf" }) do
+  local fbuf = vim.api.nvim_create_buf(false, true)
+  local float = vim.api.nvim_open_win(fbuf, true, { relative = "editor", row = 1, col = 1, width = 9, height = 3 })
+  local au = vim.api.nvim_create_autocmd("WinEnter", { callback = function()
+    local w = vim.api.nvim_get_current_win()
+    if w ~= float and vim.api.nvim_win_get_buf(w) == fbuf then vim.api.nvim_win_close(w, true) end
+  end })
+  t.set_provider(name); vim.cmd("Vai ?x"); wait()
+  eq({ vim.bo.filetype, #vim.api.nvim_list_wins() }, { ft, wins + 2 }, ft .. " opens while a floating window has focus")
+  vim.api.nvim_del_autocmd(au); vim.cmd("close"); vim.api.nvim_win_close(float, true)
+end
 local function read(f) vim.cmd("silent buffer " .. vim.fn.bufadd(f)); return all() end
 vim.o.hidden = true
 for _, how in ipairs({ "edit b.txt", "bdelete", "bwipeout" }) do

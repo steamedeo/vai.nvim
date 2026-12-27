@@ -139,6 +139,15 @@ function M.replace(first, last, task)
   end)
 end
 
+--- Go to a normal window first: file explorers may close or take over a split made from their floating window.
+local function leave_float()
+  local function floating(win) return vim.api.nvim_win_get_config(win).relative ~= "" end
+  if not floating(0) then return end
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if not floating(win) then return vim.api.nvim_set_current_win(win) end
+  end
+end
+
 --- Show an explanation in a scratch window.
 local function show_answer(question, lines)
   local buf = vim.api.nvim_create_buf(false, true)
@@ -147,6 +156,7 @@ local function show_answer(question, lines)
   vim.bo[buf].filetype = "markdown"
   vim.bo[buf].modifiable = false
   vim.keymap.set("n", "q", "<cmd>close<CR>", { buffer = buf, nowait = true, desc = "vai: close" })
+  leave_float()
   local win = vim.api.nvim_open_win(buf, true, { split = "below", win = -1, height = math.max(3, math.floor(vim.o.lines / 2)) })
   local wo = vim.wo[win][0]
   wo.wrap, wo.linebreak, wo.breakindent = true, true, true
@@ -179,6 +189,7 @@ function M.search(task)
         return notify(#items > 0 and "press q to close, :copen for the places in the code" or "press q to close")
       end
       if #items == 0 then return notify("nothing found") end
+      leave_float()
       vim.cmd("botright copen " .. math.min(10, math.max(3, #items)))
     end)
   end)
