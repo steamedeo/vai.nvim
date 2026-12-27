@@ -31,8 +31,13 @@ end, {
   end,
 })
 
--- Lowercase :vai works too (Neovim only allows user commands with a capital letter).
-vim.cmd([[cnoreabbrev <expr> vai getcmdtype() == ':' && getcmdline() =~# "^\\('<,'>\\)\\?vai$" ? 'Vai' : 'vai']])
+-- Lowercase :vai works too (Neovim only allows user commands with a capital letter),
+-- after any line range, with or without a space: :'<,'> vai, :10,20vai, :%vai.
+local range_then_vai = vim.regex([[^\s*\%(\d\|[.,;$%+-]\|'[a-zA-Z<>]\)*\s*vai$]])
+vim.keymap.set("ca", "vai", function()
+  local ok = vim.fn.getcmdtype() == ":" and range_then_vai:match_str(vim.fn.getcmdline())
+  return ok and "Vai" or "vai"
+end, { expr = true, desc = "vai: lowercase :vai" })
 
 -- Do not leave a CLI running (and using tokens) after Neovim is closed.
 vim.api.nvim_create_autocmd("VimLeavePre", {

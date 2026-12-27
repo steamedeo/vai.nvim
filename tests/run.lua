@@ -173,8 +173,11 @@ t.search = function(x) calls[#calls + 1] = x end
 t.stop = function() calls[#calls + 1] = "stop" end
 buf({ "a", "b", "c" })
 press("gg:vai fix it<CR>"); press("ggVj:vai both<CR>"); press(":vai ?where<CR>"); press(":vai?here<CR>"); press(":vai!<CR>")
+press("ggVj: vai spaced<CR>"); press(":2,3 vai range<CR>"); press(":%vai all<CR>")
+press(":let g:vai_word = 'e vai'<CR>")
 press("ggVj<F2>"); press("<F2>")
-eq(calls, { { 1, 1, "fix it" }, { 1, 2, "both" }, "where", "here", "stop", { 1, 2, "" }, "" }, "lowercase command and shortcut key")
+eq(calls, { { 1, 1, "fix it" }, { 1, 2, "both" }, "where", "here", "stop", { 1, 2, "spaced" }, { 2, 3, "range" }, { 1, 3, "all" }, { 1, 2, "" }, "" }, "lowercase command and shortcut key")
+eq(vim.g.vai_word, "e vai", "vai inside other commands stays lowercase")
 t.replace, t.search, t.stop = unpack(real)
 dofile(root .. "/tests/plan.lua")({ t = t, p = p, runner = runner, eq = eq, wait = wait, all = all, fake = fake, press = press, msgs = msgs })
 print(n .. " checks passed")
