@@ -10,7 +10,8 @@ Lowercase `:vai` is expanded to `:Vai`.
                         same undo step.
 :Vai ?{question}        Ask about the project. "Where" questions open the places
                         in the |quickfix| list. Other questions open an
-                        explanation: q closes it, |:copen| shows the places.
+                        explanation in a floating window: q or <Esc> closes
+                        it, |:copen| shows the places.
 :Vai +{goal}            Plan a change across several files, see |vai-plan|.
 :Vai +                  Reopen the current plan.
 :Vai!                   Stop all running requests.

@@ -93,7 +93,7 @@ io.write(i:find("<selection>", 1, true) and ("<replacement>\n" .. word .. "\n</r
 t.set_provider("seen"); buf({ "a" }); vim.cmd("1Vai fix #clip"); vim.wait(50); wait()
 eq({ all(), saved:match("%.png$") ~= nil }, { { "SEEN" }, true }, "#clip: edit gets the screenshot")
 vim.cmd("Vai ?why #clip"); vim.wait(50); wait()
-eq({ all()[1], all()[3] }, { "# why", "SEEN" }, "#clip: question gets the screenshot"); vim.cmd("close")
+eq({ vim.api.nvim_win_get_config(0).title[1][1], all()[1] }, { " why ", "SEEN" }, "#clip: question gets the screenshot"); vim.cmd("close")
 clip.save = function(_, cb) vim.schedule(function() cb("there is no image on the clipboard") end) end
 local runs = 0; local real_run = t._run; t._run = function(...) runs = runs + 1; return real_run(...) end
 buf({ "a" }); vim.cmd("1Vai fix #clip"); vim.wait(100)
@@ -119,7 +119,7 @@ eq(p.edits("<edit>\n<old>\na\n</old>\n<new>\nb\n</new>\n</edit>"), { { old = { "
 t.set_provider("refuse"); buf({ "a", "b", "c" }); local tick = vim.b.changedtick
 local wins0 = #vim.api.nvim_list_wins()
 vim.cmd("2Vai x"); wait()
-eq({ vim.bo.filetype, vim.bo.modifiable, vim.api.nvim_buf_get_lines(0, 2, -1, false), msgs[#msgs] },
+eq({ vim.bo.filetype, vim.bo.modifiable, all(), msgs[#msgs] },
   { "markdown", false, { "No: rule X.", "See docs." }, "vai: left unchanged, see the note (q closes it)" }, "refusal: its reason opens in a window")
 vim.cmd("close")
 eq({ all(), vim.b.changedtick, #vim.api.nvim_list_wins() }, { { "a", "b", "c" }, tick, wins0 }, "refusal leaves the buffer untouched")
@@ -140,19 +140,24 @@ vim.cmd("cclose")
 local wins = #vim.api.nvim_list_wins()
 t.set_provider("here")
 vim.cmd("edit a.txt | 2"); vim.cmd("Vai ?what is this file for"); wait()
-eq(all()[3], "a.txt, cursor on line 2", "question knows the open file and line"); vim.cmd("close")
+eq(all()[1], "a.txt, cursor on line 2", "question knows the open file and line"); vim.cmd("close")
 vim.cmd("enew"); vim.cmd("Vai ?what is this"); wait()
-eq(all()[3], "no file", "no open file: nothing about it"); vim.cmd("close")
+eq(all()[1], "no file", "no open file: nothing about it"); vim.cmd("close")
 eq(p.plan("g", { path = "x.go", line = 3, modified = true }):find("x.go, cursor on line 3. Words like \"this file\" or \"here\" refer to it. It has unsaved changes", 1, true) ~= nil, true, "plan knows the open file, and that it is unsaved")
 vim.cmd("silent! %bwipeout!")
 t.set_provider("explain"); vim.cmd("Vai ?how"); wait()
-eq({ all(), vim.bo.filetype, vim.bo.modifiable }, { { "# how", "", "It **works**.", "", "see </results>", "b.txt:1:x" }, "markdown", false }, "explanation opens in a window")
+eq({ all(), vim.bo.filetype, vim.bo.modifiable }, { { "It **works**.", "", "see </results>", "b.txt:1:x" }, "markdown", false }, "explanation opens in a window")
+eq({ vim.api.nvim_win_get_config(0).relative, vim.api.nvim_win_get_config(0).title[1][1] }, { "editor", " how " }, "as a popover titled with the question")
 q = vim.fn.getqflist()
 eq({ #q, q[1].text }, { 1, "start" }, "its places go to quickfix")
+vim.cmd("copen"); vim.wait(50)
+eq({ vim.bo.buftype, #vim.api.nvim_list_wins() }, { "quickfix", wins + 1 }, ":copen from the explanation opens quickfix and closes it")
+vim.cmd("cclose")
+t.set_provider("explain"); vim.cmd("Vai ?how"); wait()
 vim.api.nvim_feedkeys("q", "tx", false)
 eq(#vim.api.nvim_list_wins(), wins, "q closes the explanation")
 t.set_provider("only"); vim.cmd("Vai ?why"); wait()
-eq({ all()[3], #vim.fn.getqflist() }, { "Just text", 1 }, "no places: old quickfix list kept")
+eq({ all()[1], #vim.fn.getqflist() }, { "Just text", 1 }, "no places: old quickfix list kept")
 vim.cmd("close")
 -- like neo-tree: a floating window that closes any split made from it
 for name, ft in pairs({ only = "markdown", find = "qf" }) do

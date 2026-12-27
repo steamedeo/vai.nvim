@@ -85,18 +85,36 @@ local function leave_float()
   end
 end
 
---- Show an explanation in a scratch window.
+--- Show an explanation in a floating window, centered, that closes when you leave it.
 local function show_answer(question, lines)
   local buf = vim.api.nvim_create_buf(false, true)
-  vim.api.nvim_buf_set_lines(buf, 0, -1, false, vim.list_extend({ "# " .. question:gsub("\n", " "), "" }, lines))
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
   vim.bo[buf].bufhidden = "wipe"
   vim.bo[buf].filetype = "markdown"
   vim.bo[buf].modifiable = false
-  vim.keymap.set("n", "q", "<cmd>close<CR>", { buffer = buf, nowait = true, desc = "vai: close" })
+  for _, key in ipairs({ "q", "<Esc>" }) do
+    vim.keymap.set("n", key, "<cmd>close<CR>", { buffer = buf, nowait = true, desc = "vai: close" })
+  end
   leave_float()
-  local win = vim.api.nvim_open_win(buf, true, { split = "below", win = -1, height = math.max(3, math.floor(vim.o.lines / 2)) })
+  local width = math.max(20, math.min(100, vim.o.columns - 6))
+  local rows = 0
+  for _, l in ipairs(lines) do rows = rows + math.max(1, math.ceil(vim.fn.strdisplaywidth(l) / width)) end
+  local height = math.max(3, math.min(rows, vim.o.lines - vim.o.cmdheight - 6))
+  local title = " " .. question:gsub("%s+", " ") .. " "
+  if vim.fn.strchars(title) > width - 4 then title = vim.fn.strcharpart(title, 0, width - 5) .. "… " end
+  local win = vim.api.nvim_open_win(buf, true, {
+    relative = "editor", style = "minimal", border = "rounded",
+    width = width, height = height,
+    row = math.floor((vim.o.lines - vim.o.cmdheight - height) / 2) - 1,
+    col = math.floor((vim.o.columns - width) / 2),
+    title = title, title_pos = "left", footer = " q close ", footer_pos = "right",
+  })
   local wo = vim.wo[win][0]
   wo.wrap, wo.linebreak, wo.breakindent = true, true, true
+  -- a popover: going to another window (or :copen) closes it
+  vim.api.nvim_create_autocmd("WinLeave", { buffer = buf, once = true, callback = function()
+    vim.schedule(function() if vim.api.nvim_win_is_valid(win) then vim.api.nvim_win_close(win, true) end end)
+  end })
 end
 
 --- Tell how a request ended, with the AI's note: short notes in the message, longer ones in a window.

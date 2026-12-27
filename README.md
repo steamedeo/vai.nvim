@@ -21,7 +21,7 @@ Ask for a change, keep typing, review the result. All inside Neovim, using the A
 - **After an edit:** `u` undoes it, `:w` saves it.
 - **With `key = "<leader>v"`:** select lines and press it to change them, or press it with nothing selected to ask a question.
 - **In a plan:** `Enter` runs it, then shows a diff · `a` accept · `A` accept all · `S` accept all and save · `x` reject · `r` run again · `q` close.
-- **In an answer window:** `q` closes it, `:copen` lists the places in the code.
+- **In an answer window:** `q` or `Esc` closes it, `:copen` lists the places in the code.
 
 ## Install
 
@@ -66,7 +66,7 @@ vai sends the selected lines, plus 100 lines above and below, and replaces the s
 
 ### Questions
 
-`:vai ?` reads the whole project. "Where" questions open the places in the quickfix list. Other questions open a written explanation, and the places it mentions go to quickfix.
+`:vai ?` reads the whole project. "Where" questions open the places in the quickfix list. Other questions open a written explanation in a floating window, and the places it mentions go to quickfix. The window closes when you leave it.
 
 ### Plans
 
