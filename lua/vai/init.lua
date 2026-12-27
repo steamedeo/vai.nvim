@@ -128,6 +128,8 @@ function M.replace(first, last, task)
       selection = table.concat(original, "\n"),
       after = table.concat(get(last, last + n), "\n"),
     }
+    local from = math.max(0, first - 1 - n) -- where <before> starts: send the top too, where imports live
+    if from > 0 then ctx.top = table.concat(get(0, math.min(from, 50)), "\n") end
     -- The marks follow the selection if you keep editing above or below it.
     local top = vim.api.nvim_buf_set_extmark(buf, ns, first - 1, 0, {
       virt_text = { { " vai is working...", "Comment" } },
@@ -151,8 +153,9 @@ function M.replace(first, last, task)
       if not lines then
         return notify("no replacement in the answer:\n" .. vim.trim(out), vim.log.levels.WARN)
       end
-      local note = prompt.note(out, "replacement")
-      if vim.deep_equal(lines, original) then
+      local note = prompt.note(out, "replacement", "edit")
+      local extra, why = prompt.edits(out)
+      if vim.deep_equal(lines, original) and not (extra and #extra > 0) then
         return M.tell("left unchanged", note, t, note and vim.log.levels.WARN)
       end
       local target = reopen(buf, file)
@@ -168,9 +171,27 @@ function M.replace(first, last, task)
         if cb:find("unnamedplus") then vim.fn.setreg("+", lines, "l") elseif cb:find("unnamed") then vim.fn.setreg("*", lines, "l") end
         return notify(ctx.path .. " changed meanwhile, answer yanked instead (press p)", vim.log.levels.WARN)
       end
-      vim.api.nvim_buf_set_lines(buf, a, b + 1, false, lines)
+      -- the selection, plus edits elsewhere such as imports: bottom up, so rows stay valid
+      local ops, left = { { a, b + 1, lines } }, {}
+      local all = get(0, -1)
+      for _, e in ipairs(extra or {}) do
+        local at = prompt.find(all, e.old)
+        local s = at and at - 1
+        for _, op in ipairs(ops) do
+          if s and s < op[2] and op[1] < s + #e.old then s = nil end -- overlaps the selection or another edit
+        end
+        if s then ops[#ops + 1] = { s, s + #e.old, e.new } else vim.list_extend(left, e.new) end
+      end
+      table.sort(ops, function(x, y) return x[1] > y[1] end)
+      for _, op in ipairs(ops) do vim.api.nvim_buf_set_lines(buf, op[1], op[2], false, op[3]) end
       local here = buf == vim.api.nvim_get_current_buf()
-      M.tell(here and "done, press u to undo" or ("done in %s, not saved yet"):format(ctx.path), note, t)
+      local msg = (here and "done" or ("done in %s"):format(ctx.path))
+        .. (#ops > 1 and (", plus %d edit(s) elsewhere in the file"):format(#ops - 1) or "")
+        .. (here and ", press u to undo" or ", not saved yet")
+      M.tell(msg, note, t)
+      if #left > 0 or why then
+        notify("could not add this outside the selection, add it by hand:\n" .. (why or table.concat(left, "\n")), vim.log.levels.WARN)
+      end
     end
     if clip_err then return done(clip_err) end
     M._run(prompt.replace(ctx), done)

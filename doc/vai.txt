@@ -6,6 +6,8 @@ Lowercase `:vai` is expanded to `:Vai`.
 
 :[range]Vai {task}      Rewrite the current line or [range]. Without {task},
                         asks for it. In an empty new file, writes its content.
+                        Imports the new code needs are added too, in the
+                        same undo step.
 :Vai ?{question}        Ask about the project. "Where" questions open the places
                         in the |quickfix| list. Other questions open an
                         explanation: q closes it, |:copen| shows the places.

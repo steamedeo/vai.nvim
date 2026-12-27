@@ -27,6 +27,10 @@ io.write("Sure!\n<replacement>\n  return 2\n\n  -- è\n</replacement>\n")]]),
   here = fake("here", [[
 local i = io.read("*a"); local at = i:match("The user has this file open: ([^\n]-)%. Words")
 io.write("<results>\n</results>\n<answer>\n" .. (at or "no file") .. "\n</answer>")]]),
+  imports = fake("imports", [[
+local i = io.read("*a"); assert(i:find("<top>\nimport a\nx1", 1, true), "start of the file sent")
+io.write("<replacement>\n  slices\n</replacement>\n<edit>\n<old>\nimport a\n</old>\n<new>\nimport a\nimport slices\n</new>\n</edit>")]]),
+  lost = fake("lost", [[io.write("<replacement>\n  slices\n</replacement>\n<edit>\n<old>\nimport zzz\n</old>\n<new>\nimport slices\n</new>\n</edit>\n<edit>\n<old>\n  loop\n</old>\n<new>\nx\n</new>\n</edit>")]]),
   refuse = fake("refuse", [[assert(io.read("*a"):find("CLAUDE.md", 1, true)); io.write("No: rule X.\nSee docs.\n<replacement>\nb\n</replacement>")]]),
   noted = fake("noted", [[io.write("<replacement>\nB\n</replacement>\nUsed the helper.")]]),
   only = fake("only", [[io.write("<results>\n</results>\n<answer>\nJust text\n</answer>")]]),
@@ -97,6 +101,19 @@ eq({ all(), runs, msgs[#msgs], vim.tbl_count(vim.api.nvim_buf_get_extmarks(0, -1
 vim.cmd("Vai ?why #clip"); vim.wait(100)
 eq({ runs, msgs[#msgs] }, { 0, "vai: there is no image on the clipboard" }, "#clip with no image: no question sent")
 t._run, clip.save = real_run, real_save
+
+-- imports: the answer may add what the new text needs elsewhere in the file
+t.config.context_lines = 1
+local src = { "import a", "x1", "x2", "func f() {", "  loop", "}" }
+t.set_provider("imports"); buf(src); vim.cmd("5Vai use slices"); wait()
+eq({ all(), msgs[#msgs] }, { { "import a", "import slices", "x1", "x2", "func f() {", "  slices", "}" },
+  "vai: done, plus 1 edit(s) elsewhere in the file, press u to undo" }, "import added with the change")
+vim.cmd("silent undo"); eq(all(), src, "one undo takes back the change and the import")
+t.set_provider("lost"); buf(src); vim.cmd("5Vai use slices"); wait()
+eq({ all(), msgs[#msgs - 1], msgs[#msgs] }, { { "import a", "x1", "x2", "func f() {", "  slices", "}" }, "vai: done, press u to undo",
+  "vai: could not add this outside the selection, add it by hand:\nimport slices\nx" }, "edits not found or inside the selection: told, not applied")
+t.config.context_lines = 100
+eq(p.edits("<edit>\n<old>\na\n</old>\n<new>\nb\n</new>\n</edit>"), { { old = { "a" }, new = { "b" } } }, "edit blocks parsed")
 
 t.set_provider("refuse"); buf({ "a", "b", "c" }); local tick = vim.b.changedtick
 local wins0 = #vim.api.nvim_list_wins()

@@ -16,12 +16,19 @@ function M.replace(ctx)
     ("File: %s (filetype: %s), selected lines %d-%d"):format(ctx.path, ctx.filetype, ctx.first, ctx.last),
     "The text below is the live buffer and may be newer than the file on disk.",
     "",
+    ctx.top and table.concat({ "Start of the file, for imports:", "<top>", ctx.top, "</top>", "" }, "\n") or "",
     "<before>", ctx.before, "</before>",
     "<selection>", ctx.selection, "</selection>",
     "<after>", ctx.after, "</after>",
     "",
     "Answer with the full new text for the selection only, between <replacement> and </replacement>,",
     "each tag on its own line. Keep the original indentation. No markdown fences inside the tags.",
+    "If the new text needs something outside the selection, such as an import, add it yourself after the replacement",
+    "with one edit per place, each tag on its own line:",
+    "<edit>", "<old>", "whole lines copied exactly from the file, outside the selection", "</old>",
+    "<new>", "the lines that replace them", "</new>", "</edit>",
+    "Use edits only for what the new text needs (imports, includes and similar declarations), never to change other code.",
+    "Each <old> must appear exactly once in the file. Edit the file's existing import section when it has one.",
     "If the task goes against the project's instructions, follow the instructions instead: change the text so it",
     "follows them, or give the selection back unchanged, and say why outside the tags.",
     QUIET,
@@ -193,14 +200,10 @@ local function find(lines, needle)
   return nil, 0
 end
 
---- New text of the file, or nil and the reason. All edits apply or none do.
----@param base string[]|nil nil for a new file
-function M.parse_step(out, base)
-  if not base then
-    local body = block(out, "file")
-    if not body then return nil, "no <file> in the answer" end
-    return vim.split((body:gsub("\n[ \t]*$", "", 1)), "\n", { plain = true })
-  end
+M.find = find
+
+--- The <edit> blocks of an answer as { old, new } line lists, or nil and the reason.
+function M.edits(out)
   local edits, part, cur = {}, nil, nil
   for line in vim.gsplit((out:gsub("\r\n", "\n")), "\n", { plain = true }) do
     local tag = vim.trim(line)
@@ -211,12 +214,27 @@ function M.parse_step(out, base)
     elseif cur and tag == "</edit>" then edits[#edits + 1], cur = cur, nil end
   end
   if cur then return nil, "the answer was cut off" end
+  for i, e in ipairs(edits) do
+    if not (e.old and e.new) or #e.old == 0 then return nil, ("edit %d is incomplete"):format(i) end
+  end
+  return edits
+end
+
+--- New text of the file, or nil and the reason. All edits apply or none do.
+---@param base string[]|nil nil for a new file
+function M.parse_step(out, base)
+  if not base then
+    local body = block(out, "file")
+    if not body then return nil, "no <file> in the answer" end
+    return vim.split((body:gsub("\n[ \t]*$", "", 1)), "\n", { plain = true })
+  end
+  local edits, why = M.edits(out)
+  if not edits then return nil, why end
   if #edits == 0 then
     if out:find("<nochange>", 1, true) then return base end
     return nil, "no edits in the answer"
   end
   for i, e in ipairs(edits) do
-    if not (e.old and e.new) or #e.old == 0 then return nil, ("edit %d is incomplete"):format(i) end
     local at, hits = find(base, e.old)
     if not at then return nil, ("edit %d matches %d places in the file"):format(i, hits) end
     e.at = at

@@ -58,6 +58,7 @@ vai runs your CLI in the background and gives the AI read and search tools only:
 
 vai sends the selected lines, plus 100 lines above and below, and replaces the selection with the answer.
 
+- **Imports come along.** If the new code needs an import, the AI adds it to the file too, in the same undo step. If vai cannot place it, it tells you what to add.
 - **Your edits win.** If you change the same lines while vai works, your text stays and the answer is yanked: paste it with `p`.
 - **Closed files are fine.** vai loads the file again and puts the change there, unsaved.
 - **Whole lines only.** Selecting part of a line changes the whole line.
